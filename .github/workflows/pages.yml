@@ -82,7 +82,7 @@ jobs:
           done
           jq --slurpfile n notes.json '[.[] | . + (if $n[0][.tag_name] then {highlights: $n[0][.tag_name]} else {} end)]' releases.raw.json > site/releases.json
           rm -f releases.raw.json notes.json one.json
-          jq -c '.[0] | {tag_name, highlights, apks: [.assets[].name]}' site/releases.json
+          jq -c 'if length == 0 then {message: "No published releases"} else (.[0] | {tag_name, highlights, apks: [.assets[].name]}) end' site/releases.json
       - name: iPhone source for SideStore and AltStore
         env:
           GH_TOKEN: ${{ github.token }}
