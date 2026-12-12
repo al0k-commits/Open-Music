@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#090D18"/>
+      <stop offset="50%" stop-color="#11182C"/>
+      <stop offset="100%" stop-color="#1A1538"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="54" cy="54" r="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wave" x1="22" y1="32" x2="86" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="52%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#F472B6"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="26" fill="url(#bg)"/>
+  <circle cx="54" cy="54" r="42" fill="url(#glow)"/>
+  <g fill="url(#wave)">
+    <rect x="23" y="45" width="6.5" height="18" rx="3.25"/>
+    <rect x="34" y="34" width="6.5" height="40" rx="3.25"/>
+    <path d="M46.5,39.5c0,-2.1 2.2,-3.3 4,-2.2l10.2,6.4c3.1,1.9 3.1,6.5 0,8.4l-10.2,6.4c-1.8,1.1 -4,-0.1 -4,-2.2z"/>
+    <rect x="46.5" y="67.5" width="15" height="4.5" rx="2.25"/>
+    <rect x="67.5" y="34" width="6.5" height="40" rx="3.25"/>
+    <rect x="78.5" y="45" width="6.5" height="18" rx="3.25"/>
+  </g>
+</svg>

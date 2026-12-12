@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OpenMusic mark: glowing soundwave bars + central play-note emblem inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M26.5,46C24.84,46 23.5,47.34 23.5,49V59C23.5,60.66 24.84,62 26.5,62C28.16,62 29.5,60.66 29.5,59V49C29.5,47.34 28.16,46 26.5,46ZM37.5,37C35.84,37 34.5,38.34 34.5,40V68C34.5,69.66 35.84,71 37.5,71C39.16,71 40.5,69.66 40.5,68V40C40.5,38.34 39.16,37 37.5,37ZM81.5,46C79.84,46 78.5,47.34 78.5,49V59C78.5,60.66 79.84,62 81.5,62C83.16,62 84.5,60.66 84.5,59V49C84.5,47.34 83.16,46 81.5,46ZM70.5,37C68.84,37 67.5,38.34 67.5,40V68C67.5,69.66 68.84,71 70.5,71C72.16,71 73.5,69.66 73.5,68V40C73.5,38.34 72.16,37 70.5,37ZM46.5,41.6C46.5,39.78 48.5,38.66 50.05,39.61L59.9,45.9C62.8,47.68 62.8,51.89 59.9,53.68L50.05,59.97C48.5,60.92 46.5,59.81 46.5,57.98V41.6ZM46.5,66.2C46.5,65.2 47.3,64.4 48.3,64.4H59.7C60.7,64.4 61.5,65.2 61.5,66.2C61.5,67.2 60.7,68 59.7,68H48.3C47.3,68 46.5,67.2 46.5,66.2Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="23"
+                android:startY="37"
+                android:endX="85"
+                android:endY="71"
+                android:startColor="#FF22D3EE"
+                android:centerColor="#FF818CF8"
+                android:endColor="#FFF472B6" />
+        </aapt:attr>
+    </path>
+</vector>

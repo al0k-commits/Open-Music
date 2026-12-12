@@ -1,0 +1,625 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/**
+ * Supabase project coordinates (`SUPABASE_URL` and `SUPABASE_ANON_KEY`).
+ * Never hardcoded: read from explicit overrides, environment variables,
+ * Bundle Info.plist, or a local `supabase.json` config file.
+ */
+public struct SupabaseConfig: Codable, Hashable, Sendable {
+    public var url: String
+    public var anonKey: String
+
+    public var normalizedUrl: String {
+        url.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
+
+    public var isConfigured: Bool {
+        normalizedUrl.hasPrefix("http") && !anonKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    public init(url: String, anonKey: String) {
+        self.url = url
+        self.anonKey = anonKey
+    }
+
+    public static func resolve(
+        overrideUrl: String? = nil,
+        overrideAnonKey: String? = nil,
+        localFile: URL? = nil,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        infoDictionary: [String: Any]? = Bundle.main.infoDictionary
+    ) -> SupabaseConfig? {
+        var fileConfig: SupabaseConfig?
+        if let localFile, let data = try? Data(contentsOf: localFile) {
+            fileConfig = try? JSONDecoder().decode(SupabaseConfig.self, from: data)
+        }
+        let url = firstNonBlank([
+            overrideUrl,
+            environment["SUPABASE_URL"],
+            infoDictionary?["SUPABASE_URL"] as? String,
+            fileConfig?.url,
+        ])
+        let key = firstNonBlank([
+            overrideAnonKey,
+            environment["SUPABASE_ANON_KEY"],
+            infoDictionary?["SUPABASE_ANON_KEY"] as? String,
+            fileConfig?.anonKey,
+        ])
+        guard let url, let key else { return nil }
+        let cfg = SupabaseConfig(url: url, anonKey: key)
+        return cfg.isConfigured ? cfg : nil
+    }
+
+    private static func firstNonBlank(_ candidates: [String?]) -> String? {
+        for c in candidates {
+            if let trimmed = c?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        return nil
+    }
+}
+
+public struct SupabaseUser: Codable, Hashable, Sendable {
+    public var id: String
+    public var email: String?
+
+    public init(id: String, email: String? = nil) {
+        self.id = id
+        self.email = email
+    }
+}
+
+public struct SupabaseSession: Codable, Hashable, Sendable {
+    public var accessToken: String
+    public var refreshToken: String
+    public var expiresAtEpochSec: Int64
+    public var user: SupabaseUser
+
+    enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case refreshToken = "refresh_token"
+        case expiresAtEpochSec = "expires_at"
+        case user
+    }
+
+    public init(accessToken: String, refreshToken: String, expiresAtEpochSec: Int64, user: SupabaseUser) {
+        self.accessToken = accessToken
+        self.refreshToken = refreshToken
+        self.expiresAtEpochSec = expiresAtEpochSec
+        self.user = user
+    }
+
+    public func isExpired(nowEpochSec: Int64 = Int64(Date().timeIntervalSince1970), skewSec: Int64 = 60) -> Bool {
+        expiresAtEpochSec > 0 && nowEpochSec + skewSec >= expiresAtEpochSec
+    }
+}
+
+private struct AuthTokenResponse: Decodable {
+    let accessToken: String?
+    let refreshToken: String?
+    let expiresIn: Int64?
+    let expiresAt: Int64?
+    let user: SupabaseUser?
+    let msg: String?
+    let errorDescription: String?
+    let error: String?
+
+    enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case refreshToken = "refresh_token"
+        case expiresIn = "expires_in"
+        case expiresAt = "expires_at"
+        case user
+        case msg
+        case errorDescription = "error_description"
+        case error
+    }
+}
+
+public struct CloudPlaylist: Codable, Hashable, Sendable {
+    public var id: String
+    public var userId: String?
+    public var name: String
+    public var coverUrl: String?
+    public var spotifyId: String?
+    public var keepDownloaded: Bool
+    public var position: Int
+    public var updatedAt: Int64
+    public var deleted: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userId = "user_id"
+        case name
+        case coverUrl = "cover_url"
+        case spotifyId = "spotify_id"
+        case keepDownloaded = "keep_downloaded"
+        case position
+        case updatedAt = "updated_at"
+        case deleted
+    }
+
+    public init(
+        id: String,
+        userId: String? = nil,
+        name: String,
+        coverUrl: String? = nil,
+        spotifyId: String? = nil,
+        keepDownloaded: Bool = false,
+        position: Int = 0,
+        updatedAt: Int64 = 0,
+        deleted: Bool = false
+    ) {
+        self.id = id
+        self.userId = userId
+        self.name = name
+        self.coverUrl = coverUrl
+        self.spotifyId = spotifyId
+        self.keepDownloaded = keepDownloaded
+        self.position = position
+        self.updatedAt = updatedAt
+        self.deleted = deleted
+    }
+}
+
+public struct CloudPlaylistTrack: Codable, Hashable, Sendable {
+    public var playlistId: String
+    public var userId: String?
+    public var videoId: String
+    public var title: String
+    public var artist: String
+    public var thumbnailUrl: String?
+    public var durationText: String?
+    public var albumName: String?
+    public var position: Int
+    public var addedAt: Int64
+    public var updatedAt: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case playlistId = "playlist_id"
+        case userId = "user_id"
+        case videoId = "video_id"
+        case title
+        case artist
+        case thumbnailUrl = "thumbnail_url"
+        case durationText = "duration_text"
+        case albumName = "album_name"
+        case position
+        case addedAt = "added_at"
+        case updatedAt = "updated_at"
+    }
+
+    public init(
+        playlistId: String,
+        userId: String? = nil,
+        videoId: String,
+        title: String,
+        artist: String,
+        thumbnailUrl: String? = nil,
+        durationText: String? = nil,
+        albumName: String? = nil,
+        position: Int = 0,
+        addedAt: Int64 = 0,
+        updatedAt: Int64 = 0
+    ) {
+        self.playlistId = playlistId
+        self.userId = userId
+        self.videoId = videoId
+        self.title = title
+        self.artist = artist
+        self.thumbnailUrl = thumbnailUrl
+        self.durationText = durationText
+        self.albumName = albumName
+        self.position = position
+        self.addedAt = addedAt
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct CloudLikedSong: Codable, Hashable, Sendable {
+    public var userId: String?
+    public var videoId: String
+    public var title: String
+    public var artist: String
+    public var thumbnailUrl: String?
+    public var durationText: String?
+    public var albumName: String?
+    public var likedAt: Int64
+    public var updatedAt: Int64
+    public var deleted: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case videoId = "video_id"
+        case title
+        case artist
+        case thumbnailUrl = "thumbnail_url"
+        case durationText = "duration_text"
+        case albumName = "album_name"
+        case likedAt = "liked_at"
+        case updatedAt = "updated_at"
+        case deleted
+    }
+
+    public init(
+        userId: String? = nil,
+        videoId: String,
+        title: String,
+        artist: String,
+        thumbnailUrl: String? = nil,
+        durationText: String? = nil,
+        albumName: String? = nil,
+        likedAt: Int64 = 0,
+        updatedAt: Int64 = 0,
+        deleted: Bool = false
+    ) {
+        self.userId = userId
+        self.videoId = videoId
+        self.title = title
+        self.artist = artist
+        self.thumbnailUrl = thumbnailUrl
+        self.durationText = durationText
+        self.albumName = albumName
+        self.likedAt = likedAt
+        self.updatedAt = updatedAt
+        self.deleted = deleted
+    }
+}
+
+public struct CloudLibrarySnapshot: Sendable {
+    public var playlists: [CloudPlaylist]
+    public var tracks: [CloudPlaylistTrack]
+    public var likedSongs: [CloudLikedSong]
+
+    public init(playlists: [CloudPlaylist] = [], tracks: [CloudPlaylistTrack] = [], likedSongs: [CloudLikedSong] = []) {
+        self.playlists = playlists
+        self.tracks = tracks
+        self.likedSongs = likedSongs
+    }
+}
+
+public enum CloudRealtimeEvent: Sendable {
+    case playlistChanged(eventType: String, record: CloudPlaylist?)
+    case trackChanged(eventType: String, record: CloudPlaylistTrack?, oldPlaylistId: String?, oldVideoId: String?)
+    case likedChanged(eventType: String, record: CloudLikedSong?)
+}
+
+public struct SupabaseError: Error, LocalizedError, Sendable {
+    public let statusCode: Int
+    public let message: String
+    public var errorDescription: String? { "Supabase (\(statusCode)): \(message)" }
+
+    public init(statusCode: Int, message: String) {
+        self.statusCode = statusCode
+        self.message = message
+    }
+}
+
+public final class SupabaseSyncClient: @unchecked Sendable {
+    public let config: SupabaseConfig
+    private let session: URLSession
+    private let decoder = JSONDecoder()
+    private let encoder = JSONEncoder()
+
+    public init(config: SupabaseConfig, urlSession: URLSession = .shared) {
+        self.config = config
+        self.session = urlSession
+    }
+
+    // MARK: Auth
+
+    public func signIn(email: String, password: String) async throws -> SupabaseSession {
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
+            "password": password,
+        ])
+        let (data, code) = try await request("POST", path: "/auth/v1/token?grant_type=password", body: payload)
+        return try parseSession(data: data, code: code)
+    }
+
+    public func signUp(email: String, password: String) async throws -> SupabaseSession? {
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
+            "password": password,
+        ])
+        let (data, code) = try await request("POST", path: "/auth/v1/signup", body: payload)
+        guard (200...299).contains(code) else {
+            throw SupabaseError(statusCode: code, message: extractError(data))
+        }
+        let parsed = try decoder.decode(AuthTokenResponse.self, from: data)
+        guard let access = parsed.accessToken, let refresh = parsed.refreshToken, let user = parsed.user else {
+            return nil
+        }
+        let exp = parsed.expiresAt ?? (Int64(Date().timeIntervalSince1970) + (parsed.expiresIn ?? 3600))
+        return SupabaseSession(accessToken: access, refreshToken: refresh, expiresAtEpochSec: exp, user: user)
+    }
+
+    public func refreshSession(_ refreshToken: String) async throws -> SupabaseSession {
+        let payload = try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
+        let (data, code) = try await request("POST", path: "/auth/v1/token?grant_type=refresh_token", body: payload)
+        return try parseSession(data: data, code: code)
+    }
+
+    public func ensureValidSession(_ auth: SupabaseSession) async throws -> SupabaseSession {
+        auth.isExpired() ? try await refreshSession(auth.refreshToken) : auth
+    }
+
+    // MARK: PostgREST
+
+    public func fetchSnapshot(auth: SupabaseSession) async throws -> CloudLibrarySnapshot {
+        let uid = encode(auth.user.id)
+        async let playlistsReq = request("GET", path: "/rest/v1/playlists?user_id=eq.\(uid)&select=*&order=position.asc", auth: auth)
+        async let tracksReq = request("GET", path: "/rest/v1/playlist_tracks?user_id=eq.\(uid)&select=*&order=position.asc", auth: auth)
+        async let likedReq = request("GET", path: "/rest/v1/liked_songs?user_id=eq.\(uid)&select=*&order=liked_at.desc", auth: auth)
+
+        let (pData, pCode) = try await playlistsReq
+        let (tData, tCode) = try await tracksReq
+        let (lData, lCode) = try await likedReq
+
+        try requireSuccess(pCode, data: pData)
+        try requireSuccess(tCode, data: tData)
+        try requireSuccess(lCode, data: lData)
+
+        return CloudLibrarySnapshot(
+            playlists: try decoder.decode([CloudPlaylist].self, from: pData),
+            tracks: try decoder.decode([CloudPlaylistTrack].self, from: tData),
+            likedSongs: try decoder.decode([CloudLikedSong].self, from: lData)
+        )
+    }
+
+    public func upsertPlaylist(auth: SupabaseSession, playlist: CloudPlaylist) async throws {
+        var row = playlist
+        row.userId = auth.user.id
+        let body = try encoder.encode([row])
+        let (data, code) = try await request(
+            "POST",
+            path: "/rest/v1/playlists?on_conflict=user_id,id",
+            auth: auth,
+            prefer: "resolution=merge-duplicates,return=minimal",
+            body: body
+        )
+        try requireSuccess(code, data: data)
+    }
+
+    public func softDeletePlaylist(auth: SupabaseSession, playlistId: String, updatedAt: Int64) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["deleted": true, "updated_at": updatedAt])
+        let (data, code) = try await request(
+            "PATCH",
+            path: "/rest/v1/playlists?user_id=eq.\(encode(auth.user.id))&id=eq.\(encode(playlistId))",
+            auth: auth,
+            prefer: "return=minimal",
+            body: body
+        )
+        try requireSuccess(code, data: data)
+    }
+
+    public func upsertPlaylistTracks(auth: SupabaseSession, tracks: [CloudPlaylistTrack]) async throws {
+        guard !tracks.isEmpty else { return }
+        let rows = tracks.map { t -> CloudPlaylistTrack in
+            var copy = t
+            copy.userId = auth.user.id
+            return copy
+        }
+        let body = try encoder.encode(rows)
+        let (data, code) = try await request(
+            "POST",
+            path: "/rest/v1/playlist_tracks?on_conflict=user_id,playlist_id,video_id",
+            auth: auth,
+            prefer: "resolution=merge-duplicates,return=minimal",
+            body: body
+        )
+        try requireSuccess(code, data: data)
+    }
+
+    public func deletePlaylistTrack(auth: SupabaseSession, playlistId: String, videoId: String) async throws {
+        let (data, code) = try await request(
+            "DELETE",
+            path: "/rest/v1/playlist_tracks?user_id=eq.\(encode(auth.user.id))&playlist_id=eq.\(encode(playlistId))&video_id=eq.\(encode(videoId))",
+            auth: auth,
+            prefer: "return=minimal"
+        )
+        try requireSuccess(code, data: data)
+    }
+
+    public func upsertLikedSong(auth: SupabaseSession, liked: CloudLikedSong) async throws {
+        var row = liked
+        row.userId = auth.user.id
+        let body = try encoder.encode([row])
+        let (data, code) = try await request(
+            "POST",
+            path: "/rest/v1/liked_songs?on_conflict=user_id,video_id",
+            auth: auth,
+            prefer: "resolution=merge-duplicates,return=minimal",
+            body: body
+        )
+        try requireSuccess(code, data: data)
+    }
+
+    public func softDeleteLikedSong(auth: SupabaseSession, videoId: String, updatedAt: Int64) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["deleted": true, "updated_at": updatedAt])
+        let (data, code) = try await request(
+            "PATCH",
+            path: "/rest/v1/liked_songs?user_id=eq.\(encode(auth.user.id))&video_id=eq.\(encode(videoId))",
+            auth: auth,
+            prefer: "return=minimal",
+            body: body
+        )
+        try requireSuccess(code, data: data)
+    }
+
+    // MARK: Realtime (Darwin only; Linux swift test skips WebSocket)
+
+    public final class RealtimeHandle: @unchecked Sendable {
+        private let cancelAction: () -> Void
+        init(_ cancelAction: @escaping () -> Void) { self.cancelAction = cancelAction }
+        public func close() { cancelAction() }
+    }
+
+    public func connectRealtime(
+        auth: SupabaseSession,
+        onEvent: @escaping @Sendable (CloudRealtimeEvent) -> Void,
+        onStateChanged: @escaping @Sendable (Bool) -> Void = { _ in }
+    ) -> RealtimeHandle {
+        #if canImport(Darwin)
+        let wsBase = config.normalizedUrl
+            .replacingOccurrences(of: "https://", with: "wss://")
+            .replacingOccurrences(of: "http://", with: "ws://")
+        guard let url = URL(string: "\(wsBase)/realtime/v1/websocket?apikey=\(encode(config.anonKey))&vsn=1.0.0") else {
+            onStateChanged(false)
+            return RealtimeHandle {}
+        }
+        var req = URLRequest(url: url)
+        req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
+        let ws = session.webSocketTask(with: req)
+        ws.resume()
+
+        let task = Task {
+            if let join = buildJoinPayload(userId: auth.user.id, accessToken: auth.accessToken, ref: "1") {
+                try? await ws.send(.string(join))
+                onStateChanged(true)
+            }
+            let heartbeat = Task {
+                var ref = 2
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 25_000_000_000)
+                    let hb = "{\"topic\":\"phoenix\",\"event\":\"heartbeat\",\"payload\":{},\"ref\":\"\(ref)\"}"
+                    ref += 1
+                    try? await ws.send(.string(hb))
+                }
+            }
+            defer {
+                heartbeat.cancel()
+                onStateChanged(false)
+            }
+            while !Task.isCancelled {
+                do {
+                    let msg = try await ws.receive()
+                    if case let .string(text) = msg, let ev = parseRealtimeEvent(text) {
+                        onEvent(ev)
+                    }
+                } catch {
+                    break
+                }
+            }
+        }
+        return RealtimeHandle {
+            task.cancel()
+            ws.cancel(with: .normalClosure, reason: nil)
+        }
+        #else
+        onStateChanged(false)
+        return RealtimeHandle {}
+        #endif
+    }
+
+    public func buildJoinPayload(userId: String, accessToken: String, ref: String) -> String? {
+        let filter = "user_id=eq.\(userId)"
+        let changes: [[String: String]] = ["playlists", "playlist_tracks", "liked_songs"].map { table in
+            ["event": "*", "schema": "public", "table": table, "filter": filter]
+        }
+        let obj: [String: Any] = [
+            "topic": "realtime:public:cloud-sync",
+            "event": "phx_join",
+            "payload": [
+                "config": ["postgres_changes": changes],
+                "access_token": accessToken,
+            ],
+            "ref": ref,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    public func parseRealtimeEvent(_ raw: String) -> CloudRealtimeEvent? {
+        guard let data = raw.data(using: .utf8),
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              (root["event"] as? String) == "postgres_changes",
+              let payload = root["payload"] as? [String: Any],
+              let inner = payload["data"] as? [String: Any],
+              let table = inner["table"] as? String,
+              let eventType = inner["type"] as? String
+        else { return nil }
+
+        func decodeRecord<T: Decodable>(_ type: T.Type, from key: String) -> T? {
+            guard let dict = inner[key] as? [String: Any],
+                  let d = try? JSONSerialization.data(withJSONObject: dict)
+            else { return nil }
+            return try? decoder.decode(type, from: d)
+        }
+
+        switch table {
+        case "playlists":
+            return .playlistChanged(eventType: eventType, record: decodeRecord(CloudPlaylist.self, from: "record"))
+        case "playlist_tracks":
+            let old = inner["old_record"] as? [String: Any]
+            return .trackChanged(
+                eventType: eventType,
+                record: decodeRecord(CloudPlaylistTrack.self, from: "record"),
+                oldPlaylistId: old?["playlist_id"] as? String,
+                oldVideoId: old?["video_id"] as? String
+            )
+        case "liked_songs":
+            return .likedChanged(eventType: eventType, record: decodeRecord(CloudLikedSong.self, from: "record"))
+        default:
+            return nil
+        }
+    }
+
+    // MARK: HTTP helpers
+
+    private func request(
+        _ method: String,
+        path: String,
+        auth: SupabaseSession? = nil,
+        prefer: String? = nil,
+        body: Data? = nil
+    ) async throws -> (Data, Int) {
+        guard let url = URL(string: config.normalizedUrl + path) else {
+            throw SupabaseError(statusCode: 0, message: "Invalid Supabase URL")
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.setValue(config.anonKey, forHTTPHeaderField: "apikey")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let auth { req.setValue("Bearer \(auth.accessToken)", forHTTPHeaderField: "Authorization") }
+        if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
+        req.httpBody = body
+        let (data, response) = try await session.data(for: req)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return (data, code)
+    }
+
+    private func parseSession(data: Data, code: Int) throws -> SupabaseSession {
+        try requireSuccess(code, data: data)
+        let parsed = try decoder.decode(AuthTokenResponse.self, from: data)
+        guard let access = parsed.accessToken, let refresh = parsed.refreshToken, let user = parsed.user else {
+            throw SupabaseError(statusCode: code, message: "Incomplete session response")
+        }
+        let exp = parsed.expiresAt ?? (Int64(Date().timeIntervalSince1970) + (parsed.expiresIn ?? 3600))
+        return SupabaseSession(accessToken: access, refreshToken: refresh, expiresAtEpochSec: exp, user: user)
+    }
+
+    private func requireSuccess(_ code: Int, data: Data) throws {
+        guard (200...299).contains(code) else {
+            throw SupabaseError(statusCode: code, message: extractError(data))
+        }
+    }
+
+    private func extractError(_ data: Data) -> String {
+        if let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            if let v = obj["error_description"] as? String { return v }
+            if let v = obj["msg"] as? String { return v }
+            if let v = obj["message"] as? String { return v }
+            if let v = obj["error"] as? String { return v }
+        }
+        return String(data: data, encoding: .utf8) ?? "Supabase error"
+    }
+
+    private func encode(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? value
+    }
+}

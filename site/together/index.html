@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Listen together · NepTune</title>
+<link rel="icon" href="/Opentune/favicon.ico?v=20261015" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" sizes="96x96" href="/Opentune/favicon-96x96.png?v=20261015">
+<link rel="icon" type="image/svg+xml" sizes="any" href="/Opentune/favicon.svg?v=20261015">
+<link rel="apple-touch-icon" sizes="180x180" href="/Opentune/apple-touch-icon.png?v=20261015">
+<link rel="manifest" href="/Opentune/site.webmanifest">
+<meta name="apple-mobile-web-app-title" content="NepTune">
+<meta property="og:title" content="Listen together on NepTune">
+<meta property="og:description" content="Open your invite and listen with friends.">
+<style>
+@font-face{font-family:Outfit;src:url(../assets/outfit.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;color:#f6f6f8;font:18px/1.6 Outfit,system-ui,sans-serif;
+  background:radial-gradient(60% 46% at 80% 6%,rgb(123 92 255/.3),transparent 70%),radial-gradient(55% 44% at 10% 98%,rgb(255 107 87/.26),transparent 70%),#07070a}
+main{max-width:460px;width:100%;padding:36px 30px;border-radius:32px;border:1px solid rgb(255 255 255/.1);background:rgb(16 16 21/.6);box-shadow:inset 0 1px 0 rgb(255 255 255/.14),0 40px 90px -30px rgb(0 0 0/.8)}
+h1{font-size:clamp(34px,8vw,44px);line-height:1.06;letter-spacing:-.03em;font-weight:700;margin:0 0 16px}
+p{color:#c6c6d0;margin:0 0 16px}
+a{color:#ff8d7b;text-underline-offset:3px}
+#open,#web{display:block;border-radius:99px;padding:14px 20px;text-align:center;font-weight:600;text-decoration:none}
+#open{background:#ff6b57;color:#1a0905;margin:22px 0;box-shadow:0 12px 34px -12px rgb(255 107 87/.7),inset 0 1px 0 rgb(255 255 255/.38)}
+#web{border:1px solid rgb(255 255 255/.2);color:#f6f6f8;margin:-10px 0 22px}
+#code{font-variant-numeric:tabular-nums;letter-spacing:2px;overflow-wrap:anywhere;color:#f6f6f8;font-weight:600}
+a:focus-visible{outline:2px solid #ff8d7b;outline-offset:4px;border-radius:8px}
+[hidden]{display:none!important}
+</style>
+<script src="invite.js" defer></script>
+</head>
+<body><main><h1>Listen together</h1><p id="message">Open this invite in NepTune to join your friend's room.</p><p id="code"></p><a id="open" hidden>Open in NepTune</a><a id="web" hidden>Join in the web player</a><p id="help" hidden>The app opens your invitation. Check your name and tap Join. If the host has approval enabled, they’ll let you in.</p><p>Need the app? <a href="../">Get NepTune</a></p></main></body>
+</html>

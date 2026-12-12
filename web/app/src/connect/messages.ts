@@ -1,0 +1,103 @@
+import type { ConnectGroup } from './group';
+
+/** A song as Connect passes it between devices, as CTrack on the phone. */
+export interface CTrack {
+  id: string;
+  title: string;
+  artist?: string;
+  thumb?: string | null;
+  length?: string | null;
+  album?: string | null;
+}
+
+interface Base {
+  from: string;
+  seq: number;
+  at: number;
+}
+
+/** Everything a device says to the others; the same JSON as ConnectMsg.kt. */
+export type ConnectMsg =
+  | (Base & { type: 'presence'; name: string; form: string; active?: boolean })
+  | (Base & {
+      type: 'state';
+      track?: CTrack | null;
+      private?: boolean;
+      playing?: boolean;
+      pos?: number;
+      queue?: CTrack[];
+      volume?: number;
+      shuffle?: boolean;
+      // Smart shuffle (similar songs mixed in) is what [shuffle] is; only the app does it.
+      smart?: boolean;
+      // Smart shuffle can be turned on there (a queue from a list).
+      canSmart?: boolean;
+      repeat?: string;
+      // Similar music keeps playing after the queue there; absent from a device that doesn't say.
+      autoplay?: boolean | null;
+      // When this device took the music (started it, changed the song, was handed it), on its own clock; pausing doesn't count.
+      since?: number | null;
+      // How it sounds there, in that device's words ("Lossless", "Good Quality").
+      quality?: string | null;
+      // Meant to play, stalled or not; [playing] is whether it moves. Missing from devices too old to say.
+      wants?: boolean | null;
+    })
+  // [mode], for repeat: "off", "all" or "one"; for shuffle, "smart" for smart shuffle.
+  // [index], for move: the place in Up Next the entry at [pos] goes to.
+  | (Base & { type: 'command'; to: string; id: string; action: string; pos?: number; value?: number; track?: CTrack | null; tracks?: CTrack[]; mode?: string | null; index?: number | null })
+  | (Base & { type: 'ack'; to: string; id: string; ok?: boolean; reason?: string | null })
+  | (Base & { type: 'transfer'; to: string; id: string; queue?: CTrack[]; index?: number; pos?: number; playing?: boolean })
+  // [next]: the secret of the group the device moved to; the devices here follow it.
+  // Another device's settings offered to [to], for the person there to take or leave; answered with an ack.
+  // [settings] is the phone's SettingsState as it saves it; it's read field by field (sharedSettings.ts).
+  | (Base & { type: 'settings'; to: string; id: string; name?: string; settings: object })
+  | (Base & { type: 'leave'; next?: string })
+  | (Base & { type: 'ping'; to: string; c: number })
+  | (Base & { type: 'pong'; to: string; c: number; h: number });
+
+export type StateMsg = Extract<ConnectMsg, { type: 'state' }>;
+export type Command = Extract<ConnectMsg, { type: 'command' }>;
+export type Ack = Extract<ConnectMsg, { type: 'ack' }>;
+export type Transfer = Extract<ConnectMsg, { type: 'transfer' }>;
+export type SettingsMsg = Extract<ConnectMsg, { type: 'settings' }>;
+
+export const MAX_QUEUE = 100;
+export const MAX_SEALED = 48_000;
+const TYPES = new Set(['presence', 'state', 'command', 'ack', 'transfer', 'settings', 'leave', 'ping', 'pong']);
+
+export const encode = (m: ConnectMsg) => JSON.stringify(m);
+
+export function decode(text: string): ConnectMsg | null {
+  try {
+    const m = JSON.parse(text) as ConnectMsg;
+    if (!m || typeof m !== 'object' || !TYPES.has(m.type) || typeof m.from !== 'string' || typeof m.seq !== 'number') return null;
+    return { ...m, at: typeof m.at === 'number' ? m.at : 0 };
+  } catch {
+    return null;
+  }
+}
+
+function trimmed(m: ConnectMsg, max: number): ConnectMsg {
+  if (m.type === 'state' && (m.queue?.length ?? 0) > max) return { ...m, queue: m.queue!.slice(0, max) };
+  if (m.type === 'transfer' && (m.queue?.length ?? 0) > max) {
+    const index = m.index ?? 0;
+    return { ...m, queue: m.queue!.slice(index, index + Math.max(max, 1)), index: 0 };
+  }
+  if (m.type === 'command' && (m.tracks?.length ?? 0) > max) return { ...m, tracks: m.tracks!.slice(0, Math.max(max, 1)) };
+  return m;
+}
+
+const queueSize = (m: ConnectMsg) => (m.type === 'state' || m.type === 'transfer' ? (m.queue?.length ?? 0) : m.type === 'command' ? (m.tracks?.length ?? 0) : 0);
+
+/** [msg] sealed for [group], its queue cut from the end until it fits a relay's limit. */
+export async function fit(msg: ConnectMsg, group: ConnectGroup, limit = MAX_SEALED): Promise<string> {
+  let m = trimmed(msg, MAX_QUEUE);
+  let sealed = await group.seal(encode(m));
+  while (sealed.length > limit) {
+    const size = queueSize(m);
+    if (!size) break;
+    m = trimmed(m, Math.floor((size * 3) / 4));
+    sealed = await group.seal(encode(m));
+  }
+  return sealed;
+}
