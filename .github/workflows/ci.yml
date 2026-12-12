@@ -1,0 +1,323 @@
+# Every push and pull request: build, unit tests, lint, and the shrunk
+# release APKs, so a change that breaks any of them shows up here first.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags-ignore: ["v*"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # UI regressions must still run when unrelated service/website checks fail.
+  android-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Library, Automix, add-on and Telegram regression tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :core:testDebugUnitTest \
+          --tests '*LikedMergeTest'
+          --tests '*SmartDownloadsTest'
+          --tests '*UnmeteredNetworkTest'
+          --tests '*DownloadManagementTest'
+          --tests '*DownloadedCopyTest'
+          --tests '*DownloadUpgradeTest'
+          --tests '*RangedFetchTest'
+          --tests '*BlendContinuityTest'
+          --tests '*AutomixPlanPropertiesTest'
+          --tests '*MixAnalysisTest'
+          --tests '*KeyAndTempoTest'
+          --tests '*AddonResolverTest'
+          --tests '*AddonHttpRulesTest'
+          --tests '*AddonRequestSlotsTest'
+          --tests '*AddonVerificationRequestTest'
+          --tests '*FirstPartyAddonAuthTest'
+          --tests '*SourcePrefetchTest'
+          --tests '*AheadLosslessTest'
+          --tests '*ExternalStreamsTest'
+          --tests '*LosslessSourceTest'
+          --tests '*UpgradeHandoffTest'
+          --tests '*PodcastParserTest'
+          --tests '*PodcastsTest'
+          --tests '*SongCommentsTest'
+          --tests 'com.opentune.data.telegram.*'
+          --tests '*TelegramDataSourceTest'
+      - name: Player and sign-in regression tests
+        run: >-
+          ./gradlew --no-daemon :app:testDebugUnitTest
+          --tests '*DiscordWebPolicyTest'
+          --tests '*ArtistLinkTapTest'
+          --tests '*LikedPlaylistCoverTest'
+          --tests '*TitleFlightActionsTest'
+          --tests '*PaneTransitionTest'
+          --tests '*SignInPageScreenshotTest'
+          --tests '*DiscordSignInScreenshotTest'
+          --tests '*CommentsSheetScreenshotTest'
+          --tests '*ChoiceTransitionTest'
+          --tests '*FullListCoverTest'
+          --tests '*SeekBarTouchTest'
+          --tests '*SegmentedSettingsTest'
+          --tests '*SettingsLayoutTest'
+          --tests '*ChoiceSheetScreenshotTest.pick*'
+          --tests '*ChoiceSheetScreenshotTest.backOnTheScreenClosesWithoutChoosing'
+      - name: Android lint
+        if: ${{ !cancelled() }}
+        run: ./gradlew --no-daemon :app:lintDebug
+      - name: Report UI test failures
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          for path in glob.glob('*/build/test-results/testDebugUnitTest/TEST-*.xml'):
+              suite = ET.parse(path).getroot()
+              for key in totals:
+                  totals[key] += int(suite.get(key, 0))
+              for case in suite.iter('testcase'):
+                  for failure in list(case.findall('failure')) + list(case.findall('error')):
+                      print(f"{case.get('classname')}.{case.get('name')}: {failure.get('message')}")
+                      print((failure.text or '')[:3000])
+          print('Android regression totals:', totals)
+          for path in glob.glob('app/build/reports/lint-results-*.txt'):
+              for line in open(path):
+                  if 'Error:' in line:
+                      print(line.rstrip())
+          PY
+      - name: UI test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ui-reports
+          path: |
+            core/build/reports/
+            core/build/test-results/
+            app/build/reports/
+            app/build/screenshots/
+            app/build/test-results/
+          if-no-files-found: ignore
+
+  # TDLib for the phone APK's Telegram source: built from pinned sources once, then cached.
+  tdlib:
+    uses: ./.github/workflows/tdlib.yml
+
+  build:
+    needs: tdlib
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # TDLib, built from pinned sources and cached (tdlib.yml); the phone APK won't build without it.
+      - uses: actions/download-artifact@v4
+        with:
+          name: tdlib-android
+          path: third_party/tdlib/out
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Usage deduplication and website scripts
+        run: |
+          node --test usage-api/worker.test.mjs usage-api/addons.test.mjs usage-api/dashboard/model.test.mjs examples/audio-addon/worker.test.mjs
+          node --test services/lossless-addon/control.test.mjs services/lossless-addon/server.test.mjs services/lossless-addon/cache.test.mjs services/lossless-addon/pool.test.mjs services/lossless-addon/usage-server.test.mjs services/lossless-addon/worker.test.mjs services/lossless-addon/control-ui.test.mjs
+          node --check services/lossless-addon/control.js
+          node --check usage-api/dashboard/dashboard.js
+          node --check site/download-tracking.js
+
+      - name: Package Hostinger backend
+        run: |
+          bash services/lossless-addon/vps/pack.sh hostinger-package
+          timeout 90s node scripts/check-hostinger-package.mjs hostinger-package/opentune-hostinger.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opentune-hostinger
+          path: hostinger-package/
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # compileSdk 37 (InnerTubeX's AAR is built against it) and the build
+      # tools. The packages are named because the action's default list
+      # includes "tools", which the current SDK manager no longer has.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build, unit tests and lint
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug testDebugUnitTest :shared:jvmTest lintDebug
+
+      - name: Release build (R8 shrinking)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" --stacktrace assembleRelease
+
+      # What the runner had left when a build fails, since packaging can fail without saying why.
+      - name: Disk and memory on failure
+        if: failure()
+        run: df -h; free -m; du -sh ~/.gradle app/build 2>/dev/null || true
+
+      - name: Test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports/
+            app/build/screenshots/
+            app/build/test-results/
+            app/build/screenshots/
+            core/build/reports/
+            core/build/test-results/
+            wear/build/reports/
+            wear/build/test-results/
+            wear/build/screenshots/
+            tv/build/reports/
+            tv/build/test-results/
+            tv/build/screenshots/
+          if-no-files-found: ignore
+
+      - name: APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenMusic-android-apks
+          path: |
+            app/build/outputs/apk/release/*.apk
+            wear/build/outputs/apk/release/*.apk
+            tv/build/outputs/apk/release/*.apk
+
+  # The desktop app: its tests, and an installer for each system.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            package: :desktop:packageDeb :desktop:packageRpm
+          - os: windows-latest
+            package: :desktop:packageMsi :desktop:packageExe
+          - os: macos-latest
+            package: :desktop:packageDmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      # The build includes the Android modules, which need the SDK to configure.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1
+      - uses: gradle/actions/setup-gradle@v4
+      # jpackage builds the .rpm with the system's own rpmbuild.
+      - name: Linux packaging tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm desktop-file-utils
+      # The sound output (desktop/native/otaudio.c) is built with MinGW's gcc on Windows.
+      - name: C compiler (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
+            if (Test-Path C:\mingw64\bin\gcc.exe) { "C:\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+            else { choco install mingw -y --no-progress; "C:\ProgramData\mingw64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+          }
+      - name: Desktop tests and installers
+        shell: bash
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+          DISCORD_APP_ID: ${{ vars.DISCORD_APP_ID || secrets.DISCORD_APP_ID }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :desktop:test ${{ matrix.package }}
+      # The packaged app on its own trimmed runtime: FFmpeg, GraalJS and SQLite must load there too.
+      - name: Packaged app self-check
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          ./gradlew --no-daemon :desktop:createDistributable
+          app=desktop/build/compose/binaries/main/app
+          if [ -d "$app/OpenMusic.app" ]; then "$app/OpenMusic.app/Contents/MacOS/OpenMusic" --self-check
+          # On Linux inside a session bus, so MPRIS connects for real.
+          elif command -v dbus-run-session > /dev/null; then dbus-run-session -- "$app/OpenMusic/bin/OpenMusic" --self-check
+          else "$app/OpenMusic/bin/OpenMusic" --self-check; fi
+      # One file that runs on any Linux after chmod +x, wrapped around the app image just checked.
+      - name: AppImage
+        if: runner.os == 'Linux'
+        run: |
+          chmod +x desktop/packaging/appimage.sh
+          desktop/packaging/appimage.sh "desktop/build/compose/binaries/main/app/OpenMusic" desktop/build/compose/binaries/main/appimage/OpenMusic-x86_64.AppImage
+      # Unzip anywhere and run OpenMusic.exe: the app image, zipped.
+      - name: Portable zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./gradlew --no-daemon :desktop:createDistributable
+          New-Item -ItemType Directory -Force desktop/build/compose/binaries/main/portable | Out-Null
+          Compress-Archive -Path 'desktop/build/compose/binaries/main/app/OpenMusic' -DestinationPath desktop/build/compose/binaries/main/portable/OpenMusic-windows-x64-portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenMusic-desktop-${{ matrix.os }}
+          path: |
+            desktop/build/compose/binaries/main/deb/*.deb
+            desktop/build/compose/binaries/main/rpm/*.rpm
+            desktop/build/compose/binaries/main/appimage/*.AppImage
+            desktop/build/compose/binaries/main/msi/*.msi
+            desktop/build/compose/binaries/main/exe/*.exe
+            desktop/build/compose/binaries/main/portable/*.zip
+            desktop/build/compose/binaries/main/dmg/*.dmg
+          if-no-files-found: error
+
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright==1.58.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/check-distribution.py
+      - run: python scripts/check-social-preview.py
+      - run: node --test scripts/check-spotify-callback.cjs
+      - run: python scripts/prepare-usage-assets.py
+      - run: python scripts/check-app-controls.py
+      - run: python scripts/check-website.py
+      - run: python scripts/check-room-invite.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: website-reports
+          path: website-reports/

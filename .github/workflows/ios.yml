@@ -1,0 +1,192 @@
+# The iOS app: the core package's tests on Linux, then an unsigned build on
+# macOS packed as an .ipa for sideloading (AltStore, SideStore, Sideloadly
+# re-sign it with the installer's own Apple ID). Builds from main replace the
+# .ipa on the "ios" pre-release, so it keeps one download address; the
+# website lists it in a SideStore/AltStore source (see pages.yml). Being a
+# pre-release, it never counts as the latest Android release. Run by hand with
+# a tag, it builds that tag and also attaches the .ipa to its release.
+name: iOS
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to build and attach the .ipa to, e.g. v1.2.0 (empty builds the chosen branch)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Core tests
+        working-directory: ios/OpenTuneCore
+        run: |
+          swift --version
+          swift test
+
+  app:
+    runs-on: macos-15
+    timeout-minutes: 45
+    needs: core
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Version
+        id: version
+        run: |
+          name="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          code="$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Newest Xcode
+        run: |
+          latest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+          echo "Using $latest"
+          sudo xcode-select -s "$latest"
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          if [ -n "${SUPABASE_URL:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Add :SUPABASE_URL string $SUPABASE_URL" OpenTune/Info.plist || /usr/libexec/PlistBuddy -c "Set :SUPABASE_URL $SUPABASE_URL" OpenTune/Info.plist
+          fi
+          if [ -n "${SUPABASE_ANON_KEY:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Add :SUPABASE_ANON_KEY string $SUPABASE_ANON_KEY" OpenTune/Info.plist || /usr/libexec/PlistBuddy -c "Set :SUPABASE_ANON_KEY $SUPABASE_ANON_KEY" OpenTune/Info.plist
+          fi
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -version
+          xcodebuild \
+            -project OpenMusic.xcodeproj \
+            -scheme OpenTune \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            MARKETING_VERSION="${{ steps.version.outputs.name }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.version.outputs.code }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1 && status=0 || status=$?
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log || true
+          # A failed build still leaves a partial .app behind, so the result is what counts.
+          if [ "$status" -ne 0 ] || ! grep -q "BUILD SUCCEEDED" build.log; then tail -n 80 build.log; exit 1; fi
+          test -x build/Build/Products/Release-iphoneos/OpenMusic.app/OpenMusic
+
+      - name: Package .ipa
+        id: ipa
+        working-directory: ios
+        run: |
+          file="OpenMusic-iOS-v${{ steps.version.outputs.name }}-unsigned.ipa"
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/OpenMusic.app Payload/
+          zip -qry "$file" Payload
+          ls -la "$file"
+          echo "file=ios/$file" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenMusic-iOS-unsigned
+          path: ${{ steps.ipa.outputs.file }}
+
+      - name: Publish for sideloading
+        if: inputs.tag != '' || (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !contains(github.event.head_commit.message, '[skip deploy]'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          cp "${{ steps.ipa.outputs.file }}" OpenMusic-iOS.ipa
+          title="OpenMusic for iPhone v${{ steps.version.outputs.name }}"
+          notes="Unsigned build for SideStore, AltStore or Sideloadly, built from $(git rev-parse --short HEAD)."
+          if gh release view ios > /dev/null 2>&1; then
+            gh release edit ios --title "$title" --notes "$notes" --prerelease
+          else
+            gh release create ios --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+          fi
+          gh release upload ios OpenMusic-iOS.ipa --clobber
+          # Called OpenTune-iOS.ipa before 1.2.0; the source now points at the new name only.
+          gh release delete-asset ios OpenTune-iOS.ipa --yes 2> /dev/null || true
+          if [ -n "$TAG" ]; then
+            gh release upload "$TAG" "${{ steps.ipa.outputs.file }}" --clobber
+          fi
+
+  # The main screens in the simulator, kept as pictures, so a design change
+  # can be looked at without a phone. Not on main: it doesn't gate a release.
+  screens:
+    runs-on: macos-15
+    timeout-minutes: 45
+    needs: core
+    if: github.ref != 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Newest Xcode
+        run: |
+          latest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+          echo "Using $latest"
+          sudo xcode-select -s "$latest"
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          if [ -n "${SUPABASE_URL:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Add :SUPABASE_URL string $SUPABASE_URL" OpenTune/Info.plist || /usr/libexec/PlistBuddy -c "Set :SUPABASE_URL $SUPABASE_URL" OpenTune/Info.plist
+          fi
+          if [ -n "${SUPABASE_ANON_KEY:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Add :SUPABASE_ANON_KEY string $SUPABASE_ANON_KEY" OpenTune/Info.plist || /usr/libexec/PlistBuddy -c "Set :SUPABASE_ANON_KEY $SUPABASE_ANON_KEY" OpenTune/Info.plist
+          fi
+
+      - name: Screenshots
+        working-directory: ios
+        run: |
+          xcodebuild -version
+          device="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [d for runtime, ds in json.load(sys.stdin)["devices"].items() if "iOS" in runtime for d in ds if d["name"].startswith("iPhone") and "Pro" in d["name"]]
+          print(found[-1]["udid"] if found else "")')"
+          echo "Simulator: $device"
+          mkdir -p screens
+          TEST_RUNNER_SCREENS_DIR="$PWD/screens" xcodebuild test \
+            -project OpenMusic.xcodeproj \
+            -scheme OpenTune \
+            -destination "id=$device" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            > test.log 2>&1 && status=0 || status=$?
+          grep -E "error:|Test Case|TEST (SUCCEEDED|FAILED)" test.log || true
+          ls -la screens
+          if [ "$status" -ne 0 ]; then tail -n 60 test.log; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OpenMusic-iOS-screens
+          path: ios/screens
