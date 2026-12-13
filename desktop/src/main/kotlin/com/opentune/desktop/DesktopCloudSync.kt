@@ -357,7 +357,7 @@ object DesktopCloudSync {
         if (bg != null) AppSettings.updateTheme { it.copy(playerBackground = bg) }
         val quality = payload.audioQuality?.let { q -> AudioQuality.entries.firstOrNull { it.name.equals(q, ignoreCase = true) } }
         if (quality != null) AppSettings.updatePlayback { it.copy(wifiQuality = quality) }
-        if (payload.lyricsSynced != null) AppSettings.updateLyrics { it.copy(preferWordSynced = payload.lyricsSynced) }
+        payload.lyricsSynced?.let { synced -> AppSettings.updateLyrics { it.copy(preferWordSynced = synced) } }
     }
 
     private fun readMeta(key: String): String? {

@@ -425,8 +425,8 @@ object CloudSync {
         if (quality != null) {
             AppSettings.updatePlayback { it.copy(wifiQuality = quality) }
         }
-        if (payload.lyricsSynced != null) {
-            AppSettings.updateLyrics { it.copy(preferWordSynced = payload.lyricsSynced) }
+        payload.lyricsSynced?.let { synced ->
+            AppSettings.updateLyrics { it.copy(preferWordSynced = synced) }
         }
     }
 
