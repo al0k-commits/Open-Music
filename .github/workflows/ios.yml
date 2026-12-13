@@ -9,8 +9,8 @@ name: iOS
 
 on:
   push:
-    branches: ["**"]
-    paths: ["ios/**", ".github/workflows/ios.yml"]
+    tags: ["v*"]
+    branches: [main]
   pull_request:
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
@@ -113,23 +113,35 @@ jobs:
           path: ${{ steps.ipa.outputs.file }}
 
       - name: Publish for sideloading
-        if: inputs.tag != '' || (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !contains(github.event.head_commit.message, '[skip deploy]'))
+        if: inputs.tag != '' || github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !contains(github.event.head_commit.message, '[skip deploy]'))
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
+          set -euo pipefail
           cp "${{ steps.ipa.outputs.file }}" OpenMusic-iOS.ipa
           title="OpenMusic for iPhone v${{ steps.version.outputs.name }}"
           notes="Unsigned build for SideStore, AltStore or Sideloadly, built from $(git rev-parse --short HEAD)."
           if gh release view ios > /dev/null 2>&1; then
             gh release edit ios --title "$title" --notes "$notes" --prerelease
           else
-            gh release create ios --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+            gh release create ios --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes" || true
           fi
           gh release upload ios OpenMusic-iOS.ipa --clobber
           # Called OpenTune-iOS.ipa before 1.2.0; the source now points at the new name only.
           gh release delete-asset ios OpenTune-iOS.ipa --yes 2> /dev/null || true
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ] && [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+          fi
           if [ -n "$TAG" ]; then
+            if ! gh release view "$TAG" > /dev/null 2>&1; then
+              if [ -f "docs/releases/${TAG#v}.md" ]; then
+                gh release create "$TAG" --target "$GITHUB_SHA" --title "OpenMusic $TAG" --notes-file "docs/releases/${TAG#v}.md" || true
+              else
+                gh release create "$TAG" --target "$GITHUB_SHA" --title "OpenMusic $TAG" --generate-notes || true
+              fi
+            fi
             gh release upload "$TAG" "${{ steps.ipa.outputs.file }}" --clobber
           fi
 
@@ -139,7 +151,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     needs: core
-    if: github.ref != 'refs/heads/main'
+    if: github.ref != 'refs/heads/main' && github.ref_type != 'tag'
     steps:
       - uses: actions/checkout@v4
 

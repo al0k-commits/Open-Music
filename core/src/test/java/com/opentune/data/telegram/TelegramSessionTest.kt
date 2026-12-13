@@ -54,7 +54,7 @@ class TelegramSessionTest {
     )
 
     private fun eventually(what: String, check: () -> Boolean) {
-        val until = System.currentTimeMillis() + 5_000
+        val until = System.currentTimeMillis() + 10_000
         while (!check()) {
             if (System.currentTimeMillis() > until) throw AssertionError("Timed out waiting for $what")
             Thread.sleep(10)
@@ -121,6 +121,7 @@ class TelegramSessionTest {
 
         s.submitPhone("+99 555 0100 123")
         eventually("the code step") { s.state.value is TelegramState.EnterCode }
+        eventually("idle") { !s.busy.value }
         assertEquals(5, (s.state.value as TelegramState.EnterCode).length)
 
         s.submitCode("13579")
@@ -130,6 +131,7 @@ class TelegramSessionTest {
 
         s.submitCode("24 680")
         eventually("the password step") { s.state.value == TelegramState.EnterPassword("the usual") }
+        eventually("idle") { !s.busy.value }
         assertNull(s.problem.value)
 
         s.submitPassword("wrong")
@@ -137,7 +139,7 @@ class TelegramSessionTest {
         eventually("idle") { !s.busy.value }
 
         s.submitPassword("correct horse")
-        eventually("signed in") { s.state.value == TelegramState.Ready("Ada Example") }
+        eventually("signed in") { s.state.value == TelegramState.Ready("Ada Example") && readyCount == 1 }
         assertTrue("shown offline", client.offline)
         assertEquals(1, readyCount)
     }

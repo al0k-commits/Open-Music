@@ -15,15 +15,15 @@ class FakeTelegramClient : TelegramClient {
     override val updates: SharedFlow<TgUpdate> = _updates
 
     // ---- Sign-in ----
-    var auth: TgAuth = TgAuth.WaitParameters
+    @Volatile var auth: TgAuth = TgAuth.WaitParameters
         private set
-    var code = "24680"
-    var password: String? = "correct horse"
-    var passwordHint = "the usual"
-    var floodSeconds: Int? = null
-    var parameters: TgParameters? = null
-    var user = TgUser(424242, "Ada Example")
-    var offline = false
+    @Volatile var code = "24680"
+    @Volatile var password: String? = "correct horse"
+    @Volatile var passwordHint = "the usual"
+    @Volatile var floodSeconds: Int? = null
+    @Volatile var parameters: TgParameters? = null
+    @Volatile var user = TgUser(424242, "Ada Example")
+    @Volatile var offline = false
 
     private fun move(to: TgAuth) { auth = to; _updates.tryEmit(TgUpdate.Auth(to)) }
 

@@ -10,6 +10,8 @@
 name: Desktop release
 
 on:
+  push:
+    tags: ["v*"]
   workflow_run:
     workflows: ["Release"]
     types: [completed]
@@ -23,7 +25,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: desktop-release-${{ github.event.inputs.tag || github.event.workflow_run.head_sha }}
+  group: desktop-release-${{ github.event.inputs.tag || github.ref_name || github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
@@ -31,7 +33,8 @@ jobs:
   release:
     if: >-
       ${{ github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+      (github.event_name == 'push' && github.ref_type == 'tag') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.find.outputs.tag }}
@@ -48,20 +51,33 @@ jobs:
           INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           set -euo pipefail
-          tag="${INPUT_TAG:-v$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -n 1)}"
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="${INPUT_TAG:-v$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -n 1)}"
+          fi
           has_release=false
           ref="$GITHUB_SHA"
           if gh release view "$tag" > /dev/null 2>&1; then
             has_release=true
             # Release also runs on later pushes to main, skipping a version already out. Those don't
-            # rebuild a release's desktop files; running this by hand does, and replaces them.
-            if [ -z "$INPUT_TAG" ] && gh release view "$tag" --json assets -q '.assets[].name' | grep -q -- '-windows-x64-setup\.exe$'; then
+            # rebuild a release's desktop files; tag pushes and manual runs do, and replace them.
+            if [ "${GITHUB_REF_TYPE:-}" != "tag" ] && [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] && gh release view "$tag" --json assets -q '.assets[].name' | grep -q -- '-windows-x64-setup\.exe$'; then
               echo "::notice::$tag already has its desktop downloads."
               exit 0
             fi
             git fetch --tags --force --quiet
             ref="$(git rev-list -n 1 "$tag" 2>/dev/null || echo "$GITHUB_SHA")"
-          elif [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+          elif [ "${GITHUB_REF_TYPE:-}" = "tag" ] || { [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; }; then
+            if [ -f "docs/releases/${tag#v}.md" ]; then
+              gh release create "$tag" --target "$GITHUB_SHA" --title "OpenMusic $tag" --notes-file "docs/releases/${tag#v}.md" || true
+            else
+              gh release create "$tag" --target "$GITHUB_SHA" --title "OpenMusic $tag" --generate-notes || true
+            fi
+            has_release=true
+            git fetch --tags --force --quiet
+            ref="$(git rev-list -n 1 "$tag" 2>/dev/null || echo "$GITHUB_SHA")"
+          elif [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ]; then
             echo "::notice::No release $tag to attach desktop downloads to."
             exit 0
           fi
@@ -252,7 +268,12 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "$RUNNER_TEMP"/desktop/* --clobber --repo "${{ github.repository }}"
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "OpenMusic $TAG" --generate-notes --repo "${{ github.repository }}" || true
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP"/desktop/* --clobber --repo "${{ github.repository }}"
 
   # One list of every desktop file's SHA-256, attached beside them.
   checksums:

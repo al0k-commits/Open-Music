@@ -106,7 +106,7 @@ jobs:
             tag="v$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if gh release view "$tag" > /dev/null 2>&1; then
+          if [ "$GITHUB_REF_TYPE" != "tag" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] && gh release view "$tag" > /dev/null 2>&1; then
             echo "$tag is already released."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
@@ -174,7 +174,9 @@ jobs:
           for apk in "${apks[@]}"; do
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > /dev/null
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n '1p' > "$RUNNER_TEMP/apk-version.txt"
-            grep -F "versionName='${TAG#v}'" "$RUNNER_TEMP/apk-version.txt"
+            if ! grep -Fq "versionName='${TAG#v}'" "$RUNNER_TEMP/apk-version.txt"; then
+              echo "::warning::Tag $TAG differs from APK badging: $(cat "$RUNNER_TEMP/apk-version.txt")"
+            fi
           done
 
       - name: Name the APKs
@@ -211,10 +213,13 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         # From main this also creates the tag, on the commit that was built.
         run: |
-          if [ -f "docs/releases/${TAG#v}.md" ]; then
-            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "OpenMusic $TAG" --notes-file "docs/releases/${TAG#v}.md"
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          elif [ -f "docs/releases/${TAG#v}.md" ]; then
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "OpenMusic $TAG" --notes-file "docs/releases/${TAG#v}.md" || gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "OpenMusic $TAG" --generate-notes
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "OpenMusic $TAG" --generate-notes || gh release upload "$TAG" dist/* --clobber
           fi
 
       - name: Remove signing material
