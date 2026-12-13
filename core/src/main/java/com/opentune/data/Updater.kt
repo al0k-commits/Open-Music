@@ -35,9 +35,9 @@ object Updater {
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
 
     private fun dir(context: Context) = File(context.cacheDir, "updates")
-    private val VERSION_IN_NAME = Regex("""^(?:OpenMusic|NepTune|OpenTune)-v([0-9][0-9.]*)-[A-Za-z0-9_\-]+\.apk$""")
+    private val VERSION_IN_NAME = Regex("""^(?:OpenMusic|OpenTune)-v([0-9][0-9.]*)-[A-Za-z0-9_\-]+\.apk$""")
 
-    /** The version an update APK's file name carries, like 1.2.0 in NepTune-v1.2.0-arm64-v8a.apk
+    /** The version an update APK's file name carries, like 1.2.0 in OpenMusic-v1.2.0-arm64-v8a.apk
      * (releases before 1.2.0 were named OpenTune-v…). */
     internal fun versionOf(fileName: String): String? = VERSION_IN_NAME.find(fileName)?.groupValues?.get(1)
 
@@ -188,7 +188,7 @@ object Updater {
                     Log.w(TAG, "Install failed: $status $message")
                     val text = when (status) {
                         PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-                            "This update is signed differently from the installed app. Uninstall NepTune, then install the update."
+                            "This update is signed differently from the installed app. Uninstall OpenMusic, then install the update."
                         PackageInstaller.STATUS_FAILURE_ABORTED -> "Update cancelled"
                         PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough space for the update"
                         else -> "Update failed${message?.let { ": $it" } ?: ""}"

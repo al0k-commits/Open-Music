@@ -26,7 +26,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * "Playing on OpenTune" on the listener's Discord profile, from the phone.
+ * "Playing on OpenMusic" on the listener's Discord profile, from the phone.
  *
  * A phone has no Discord app socket to talk to, as the desktop does, and
  * Discord offers no API for another app to set someone's status. So, as on
@@ -63,15 +63,15 @@ object DiscordRpc {
 
     private const val GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json"
     private const val API = "https://discord.com/api/v10"
-    /** The "Get OpenTune" button's page: the repository link the dashboard last set. */
+    /** The "Get OpenMusic" button's page: the repository link the dashboard last set. */
     private val PROJECT_URL get() = com.opentune.data.config.RemoteConfig.current.github
-    private const val APP_NAME = "NepTune"
+    private const val APP_NAME = "OpenMusic"
     /**
      * The app's mark for the card's badge: a hosted copy of the logo. Discord
      * resolves https URLs in the image slots, while Rich Presence asset keys
      * are not resolved for a gateway presence and render as a broken badge.
      */
-    private const val LOGO_URL = "https://raw.githubusercontent.com/justshivv/Opentune/main/site/icon-512.png"
+    private const val LOGO_URL = "https://raw.githubusercontent.com/al0k-commits/Open-Music/main/site/icon-512.png"
     private const val LABEL_MAX = 32
     private const val TEXT_MAX = 128
     private const val MIN_RETRY_MS = 1_000L
@@ -244,11 +244,11 @@ object DiscordRpc {
         val art = now.artworkUrl?.takeIf { it.startsWith("http") }
         val image = art?.let { externalAsset(token, it) ?: it }
         // Discord heads the card with the activity's name, so the name carries the
-        // song after the app's: "Listening to OpenTune · <title>", as LastWave's does.
+        // song after the app's: "Listening to OpenMusic · <title>", as LastWave's does.
         val heading = if (now.title.isBlank()) APP_NAME else fit("$APP_NAME · ${now.title}", TEXT_MAX)
         val activity = JSONObject()
             // A type-2 (Listening) activity, the way BitChord shows it: Discord heads
-            // the card "Listening to OpenTune", draws the song's progress as a bar
+            // the card "Listening to OpenMusic", draws the song's progress as a bar
             // from the timestamps, and puts details over state under the artwork.
             .put("name", heading)
             .put("type", 2)
@@ -263,7 +263,7 @@ object DiscordRpc {
                 TEXT_MAX,
             ))
             // 0 names the activity itself: the status line reads the name,
-            // "OpenTune · <song>", so the compact line leads with the app
+            // "OpenMusic · <song>", so the compact line leads with the app
             // first, the same order the card's head shows.
             .put("status_display_type", 0)
             .put("assets", JSONObject().apply {
@@ -285,7 +285,7 @@ object DiscordRpc {
                 .put("end", wall + ((now.durationMs - now.positionMs).coerceAtLeast(0) / rate).toLong()))
         }
         if (com.opentune.data.isYouTubeId(now.videoId)) {
-            activity.put("buttons", JSONArray().put(fit("Listen on YouTube Music", LABEL_MAX)).put(fit("Get NepTune", LABEL_MAX)))
+            activity.put("buttons", JSONArray().put(fit("Listen on YouTube Music", LABEL_MAX)).put(fit("Get OpenMusic", LABEL_MAX)))
             activity.put("metadata", JSONObject().put("button_urls", JSONArray().put(watch).put(PROJECT_URL)))
         }
         applicationId.takeIf { it.isNotEmpty() }?.let { activity.put("application_id", it) }

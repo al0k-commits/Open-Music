@@ -99,7 +99,7 @@ fun TelegramScreen(contentPadding: PaddingValues, onBack: () -> Unit, onPickChat
         when (val s = state) {
             TelegramState.Unavailable -> item {
                 MessageState(ImageVector.vectorResource(AppIcons.CloudOff), "Telegram isn't available on this device", Modifier.padding(top = 24.dp),
-                    message = "This build of NepTune doesn't include the Telegram client for this device's processor.")
+                    message = "This build of OpenMusic doesn't include the Telegram client for this device's processor.")
             }
             TelegramState.NeedsKeys -> item { KeysStep(problem, busy) }
             TelegramState.Starting -> item { Waiting(if (connection == TgConnection.WAITING_FOR_NETWORK) "Waiting for a connection…" else "Connecting to Telegram…") }
@@ -108,7 +108,7 @@ fun TelegramScreen(contentPadding: PaddingValues, onBack: () -> Unit, onPickChat
             is TelegramState.EnterPassword -> item { PasswordStep(s, problem, busy) }
             is TelegramState.ScanQr -> item { QrStep(s) }
             TelegramState.NoAccount -> item {
-                StartOver("This number has no Telegram account", "NepTune doesn't make Telegram accounts. Sign up in the Telegram app, then come back.")
+                StartOver("This number has no Telegram account", "OpenMusic doesn't make Telegram accounts. Sign up in the Telegram app, then come back.")
             }
             TelegramState.FinishInTelegram -> item {
                 StartOver("Telegram needs one more step", "Telegram is asking for something only its own app can do, like adding an email address. Finish signing in there first, then try again here.")
@@ -196,7 +196,7 @@ private fun KeysStep(problem: TelegramProblem?, busy: Boolean) {
             Text("Continue")
         }
         Text(
-            "Your API hash, and the key Telegram's data on this phone is encrypted with, are stored encrypted with a key that never leaves this phone. NepTune only reads the chats you pick: it never sends messages, joins chats or changes anything in your account.",
+            "Your API hash, and the key Telegram's data on this phone is encrypted with, are stored encrypted with a key that never leaves this phone. OpenMusic only reads the chats you pick: it never sends messages, joins chats or changes anything in your account.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -253,7 +253,7 @@ private fun PasswordStep(s: TelegramState.EnterPassword, problem: TelegramProble
     StepColumn {
         TelegramMark()
         Text("Two-step verification", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Text("Your account has a password as well. It goes only to Telegram; NepTune doesn't keep it.",
+        Text("Your account has a password as well. It goes only to Telegram; OpenMusic doesn't keep it.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
             password, { password = it }, label = { Text("Password") }, singleLine = true,
@@ -351,7 +351,7 @@ private fun SourcesSection(onPickChats: () -> Unit, onOpenLibrary: () -> Unit) {
         val status = listOfNotNull(
             com.opentune.ui.library.songCount(count),
             if (!source.scanned) Tr.t("not read to the end yet") else null,
-            if (skipped > 0) Tr.f("{0} skipped ({1}): NepTune can't play these formats", skipped, source.skipped.keys.sorted().joinToString(", ")) else null,
+            if (skipped > 0) Tr.f("{0} skipped ({1}): OpenMusic can't play these formats", skipped, source.skipped.keys.sorted().joinToString(", ")) else null,
         ).joinToString(" · ")
         SettingRow(source.title, summary = status, icon = ImageVector.vectorResource(chatIcon(source.kind)))
     }

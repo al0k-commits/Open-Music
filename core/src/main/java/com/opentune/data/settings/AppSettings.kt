@@ -172,9 +172,9 @@ fun performanceApplied(ui: InterfaceSettings, pb: PlaybackSettings, profile: Per
 /** How music reaches the DAC unchanged. */
 @Serializable
 enum class BitPerfectOutput(val label: String, val summary: String) {
-    OFF("Off", "Audio goes through Android's mixer and NepTune's effects"),
+    OFF("Off", "Audio goes through Android's mixer and OpenMusic's effects"),
     USB_ANDROID("USB DAC", "Android 14 opens the DAC at each track's own rate and bit depth, without mixing or resampling"),
-    USB_DIRECT("USB DAC (direct driver)", "NepTune drives the DAC itself, on any Android version, at each track's own rate. Asks for USB permission"),
+    USB_DIRECT("USB DAC (direct driver)", "OpenMusic drives the DAC itself, on any Android version, at each track's own rate. Asks for USB permission"),
     BUILT_IN("Built-in DAC (exclusive)", "For phones and players with their own DAC: the headphone or line output opened exclusively at each track's rate. Not every device allows it"),
     HEADPHONE_JACK("Headphone jack", "The phone's own 3.5 mm jack at each track's rate and bit depth: Android 14's bit-perfect path where the phone offers it for the jack, otherwise the jack opened exclusively. Not every phone allows it"),
 }
@@ -491,7 +491,7 @@ data class PlaybackSettings(
     val smartShuffle: Boolean = true,
     val stopOnTaskRemoved: Boolean = true,
     /**
-     * TV: pause when NepTune leaves the screen (Home pressed, another app opened), keeping the
+     * TV: pause when OpenMusic leaves the screen (Home pressed, another app opened), keeping the
      * queue where it is. Off by default, so music carries on in the background as before (#137).
      */
     val pauseWhenLeaving: Boolean = false,
@@ -630,7 +630,7 @@ data class InterfaceSettings(
     val reduceAnimation: Boolean = false,
     /**
      * "What's this song?" from Quick Settings, the widget or the icon's shortcut listens in a
-     * small card over the app on screen instead of opening NepTune, while Android lets the app
+     * small card over the app on screen instead of opening OpenMusic, while Android lets the app
      * display over other apps.
      */
     val recognizeOverApps: Boolean = true,

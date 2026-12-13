@@ -44,7 +44,7 @@ class RemoteConfigTest {
         assertNull(extra["telegram"]); assertNull(extra["reddit"]); assertNull(extra["youtube"]); assertNull(extra["donate"])
         val config = AppConfig(extra = extra)
         assertEquals(listOf("x", "instagram"), config.socials.map { it.first })
-        assertEquals("https://github.com/justshivv/Opentune/releases/latest", config.repo("releases/latest"))
+        assertEquals("https://github.com/al0k-commits/Open-Music/releases/latest", config.repo("releases/latest"))
         // A configuration from before these links has none.
         assertTrue(RemoteConfigProtocol.optional(JSONObject("""{"github":"https://github.com/a/b"}"""), url, host).isEmpty())
     }

@@ -43,20 +43,20 @@ private fun KeyringChoice(onDismiss: () -> Unit) {
     ) {
         Column {
             Text(
-                "NepTune keeps your sign-ins (YouTube Music, Last.fm, Subsonic) encrypted with a key from your " +
+                "OpenMusic keeps your sign-ins (YouTube Music, Last.fm, Subsonic) encrypted with a key from your " +
                     "system's keyring, and none answered on this computer.",
                 style = PageType.cardLine, color = PageInk.grey,
             )
             Spacer(Modifier.height(10.dp))
             Text(
                 "You can keep them in files in your home folder that only your user can read, but they won't be " +
-                    "encrypted. Or keep them only until you quit NepTune and sign in again next time.",
+                    "encrypted. Or keep them only until you quit OpenMusic and sign in again next time.",
                 style = PageType.cardLine, color = PageInk.grey,
             )
             if (com.sun.jna.Platform.isLinux()) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Installing GNOME Keyring or KWallet and starting NepTune again keeps them encrypted.",
+                    "Installing GNOME Keyring or KWallet and starting OpenMusic again keeps them encrypted.",
                     style = PageType.cardLine, color = PageInk.grey,
                 )
             }
@@ -100,7 +100,7 @@ internal fun UpdateBanner(modifier: Modifier = Modifier, onOpen: () -> Unit) {
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
     ) {
-        Text("NepTune ${f.version} is out", style = PageType.cardLine, color = PageInk.text)
+        Text("OpenMusic ${f.version} is out", style = PageType.cardLine, color = PageInk.text)
         PageButton("See update", primary = true) { onOpen() }
         androidx.compose.material3.IconButton(onClick = { Updates.dismiss(f.version) }) {
             androidx.compose.material3.Icon(Glyph.Close, "Not now", tint = inkSecondary())
@@ -126,10 +126,10 @@ internal fun UpdateAndUsageRows() {
     val notes = f?.notes?.takeIf { it.isNotBlank() }
     val status = when {
         checking -> "Checking…"
-        f != null -> "NepTune ${f.version} is out. You have $current."
-        failed -> "Couldn't reach GitHub. You have NepTune $current."
+        f != null -> "OpenMusic ${f.version} is out. You have $current."
+        failed -> "Couldn't reach GitHub. You have OpenMusic $current."
         checked > 0 -> "You have the latest version, $current."
-        else -> "You have NepTune $current."
+        else -> "You have OpenMusic $current."
     }
     SettingRow(
         "Updates",
@@ -142,7 +142,7 @@ internal fun UpdateAndUsageRows() {
     if (f != null) UpdateSteps(f)
     ToggleRow(
         "Check automatically",
-        "When NepTune starts, at most every 6 hours. Nothing is downloaded until you ask.",
+        "When OpenMusic starts, at most every 6 hours. Nothing is downloaded until you ask.",
         enabled, Updates::setEnabled,
     )
     ToggleRow(
@@ -183,8 +183,8 @@ private fun UpdateSteps(found: Updates.Found) {
         is UpdateInstaller.Step.Ready -> {
             NoteRow(
                 when (now.kind) {
-                    UpdateFiles.Kind.WINDOWS_SETUP -> "Downloaded and checked. NepTune closes while the installer runs."
-                    UpdateFiles.Kind.APPIMAGE -> "Downloaded and checked. NepTune restarts on the new version."
+                    UpdateFiles.Kind.WINDOWS_SETUP -> "Downloaded and checked. OpenMusic closes while the installer runs."
+                    UpdateFiles.Kind.APPIMAGE -> "Downloaded and checked. OpenMusic restarts on the new version."
                     UpdateFiles.Kind.MAC_DMG -> "Downloaded and checked. The disk image opens for you to drag the app into Applications."
                     UpdateFiles.Kind.DEB, UpdateFiles.Kind.RPM -> "Downloaded and checked. It opens in your system's software installer."
                 },

@@ -9,7 +9,7 @@ import android.os.Build
 import android.provider.Settings
 
 /**
- * Whether YouTube Music links open in NepTune. The domains aren't ours, so Android can't verify
+ * Whether YouTube Music links open in OpenMusic. The domains aren't ours, so Android can't verify
  * them for us: from Android 12 a link opens in the browser until the listener turns them on in
  * the app's "Open by default" page. Only the listener can do that, so the app reads the state
  * and opens the page; it never changes it.

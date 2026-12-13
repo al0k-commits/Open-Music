@@ -3,7 +3,7 @@ package com.opentune.data.telegram
 import kotlinx.coroutines.flow.Flow
 
 /**
- * The few things NepTune asks of Telegram, and nothing else: sign in as the listener, list
+ * The few things OpenMusic asks of Telegram, and nothing else: sign in as the listener, list
  * their chats, read the music in the chats they pick, fetch parts of those files to play
  * them, and keep the files it fetched within a size. It never sends, edits, forwards or
  * reads aloud a message, never joins or leaves a chat, and never marks anything read: there
@@ -94,7 +94,7 @@ sealed interface TgAuth {
     data class WaitPassword(val hint: String) : TgAuth
     /** Scan [link] as a QR code in Telegram on a phone that's signed in (Settings › Devices › Link Desktop Device). */
     data class WaitQr(val link: String) : TgAuth
-    /** The number has no Telegram account; NepTune doesn't make one. */
+    /** The number has no Telegram account; OpenMusic doesn't make one. */
     data object WaitRegistration : TgAuth
     /** Telegram wants something only its own apps can do here (an email address, a purchase). */
     data object WaitOther : TgAuth

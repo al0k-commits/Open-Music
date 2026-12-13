@@ -15,7 +15,7 @@ class ConnectAccountSyncTest {
     }
 
     @Test fun onlyThePlaylistWithItsNameIsTaken() {
-        val mine = ShelfItem("NepTune Connect", "Playlist", null, null, "VLPL123")
+        val mine = ShelfItem("OpenMusic Connect", "Playlist", null, null, "VLPL123")
         val others = listOf(ShelfItem("OpenTune Connect fans", "", null, null, "VLPL9"), ShelfItem("Liked Music", "", null, null, "VLLM"))
         assertEquals(mine, ConnectAccountSync.pick(others + mine))
         assertNull(ConnectAccountSync.pick(others))

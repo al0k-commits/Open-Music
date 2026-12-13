@@ -20,7 +20,7 @@ class NativeIntegrationTest {
         assertEquals(DeepLinks.Target.Playlist("VLOLAK5uy_abc"), DeepLinks.parse("opentune://playlist/VLOLAK5uy_abc"))
         // A room, as the phone's invites write it, and the website's invite link.
         assertTrue(DeepLinks.parse("opentune://together/K7QX-M2PA-9DTE") is DeepLinks.Target.Room)
-        assertTrue(DeepLinks.parse("https://justshivv.github.io/Opentune/together#code=K7QXM2PA9DTE") is DeepLinks.Target.Room)
+        assertTrue(DeepLinks.parse("https://al0k-commits.github.io/Open-Music/together#code=K7QXM2PA9DTE") is DeepLinks.Target.Room)
         // Everything else: other schemes, malformed ids, paths that try for more.
         for (bad in listOf(
             "opentune://song/short", "opentune://song/dQw4w9WgXcQ/extra", "opentune://album/UCabc", "opentune://artist/MPREb_x",
@@ -97,7 +97,7 @@ class NativeIntegrationTest {
             assertTrue(meta, meta.contains("'xesam:artist': <['Rick Astley']>"))
             assertTrue(meta, meta.contains("'mpris:length': <int64 213000000>"))
             assertTrue(meta, meta.contains("'mpris:trackid': <objectpath '/com/opentune/track/tdQw4w9WgXcQ'>"))
-            assertTrue(gdbus("--method", get, "org.mpris.MediaPlayer2", "Identity").contains("NepTune"))
+            assertTrue(gdbus("--method", get, "org.mpris.MediaPlayer2", "Identity").contains("OpenMusic"))
             // The panel's buttons, and a seek to a minute in.
             gdbus("--method", "org.mpris.MediaPlayer2.Player.PlayPause")
             gdbus("--method", "org.mpris.MediaPlayer2.Player.Next")

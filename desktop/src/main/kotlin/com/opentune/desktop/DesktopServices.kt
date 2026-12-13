@@ -48,7 +48,7 @@ internal object Logging {
  * the listener asks (UpdateInstaller).
  */
 internal object Updates {
-    private const val REPO = ""
+    private const val REPO = "al0k-commits/Open-Music"
     val LATEST_API get() = if (REPO.isBlank()) "" else "https://api.github.com/repos/$REPO/releases/latest"
     val LATEST_PAGE get() = if (REPO.isBlank()) "" else "https://github.com/$REPO/releases/latest"
     private const val EVERY_MS = 6L * 60 * 60 * 1000

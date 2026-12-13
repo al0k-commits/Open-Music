@@ -283,9 +283,9 @@ internal fun IntroSlide(s: Wrapped.Summary, period: WrappedPeriod, year: Int, lo
         }
         Heading(
             when (period) {
-                WrappedPeriod.YEAR -> Tr.f("Your {0} in NepTune", year)
-                WrappedPeriod.MONTH -> "Your last 30 days in NepTune"
-                WrappedPeriod.ALL -> "All your time in NepTune"
+                WrappedPeriod.YEAR -> Tr.f("Your {0} in OpenMusic", year)
+                WrappedPeriod.MONTH -> "Your last 30 days in OpenMusic"
+                WrappedPeriod.ALL -> "All your time in OpenMusic"
             },
             t, k, Modifier.align(Alignment.TopStart),
         )

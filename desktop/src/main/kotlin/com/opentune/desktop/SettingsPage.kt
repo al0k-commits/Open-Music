@@ -580,7 +580,7 @@ private fun AppearanceSection() {
             ToggleRow("Pure black", "A black background in the dark theme, rather than a dark grey", theme.pureBlack, { on -> AppSettings.updateTheme { it.copy(pureBlack = on) } })
             ToggleRow("Colour from the song", "A soft wash of the playing cover's colour behind the pages", theme.colorFromArtwork, { on -> AppSettings.updateTheme { it.copy(colorFromArtwork = on) } })
             AccentRow(theme.seedColor)
-            // The first choice is Outfit here, NepTune's own typeface, rather than the system's own sans.
+            // The first choice is Outfit here, OpenMusic's own typeface, rather than the system's own sans.
             // The phone's separate Outfit choice is the same face, so it shows as this one.
             SegmentedRow(
                 "Font", choices = listOf(AppFont.SYSTEM, AppFont.SERIF, AppFont.MONO),
@@ -739,8 +739,10 @@ private fun ConnectedRows() {
     val cloud by DesktopCloudSync.state.collectAsState()
     val csvProgress by DesktopCsvImport.progress.collectAsState()
     val scope = rememberCoroutineScope()
-    var supaUrl by remember(cloud.supabaseUrl) { mutableStateOf(cloud.supabaseUrl) }
-    var supaKey by remember(cloud.supabaseAnonKey) { mutableStateOf(cloud.supabaseAnonKey) }
+    // The saved server is never shown: these fields only ever hold a new override.
+    var supaUrl by remember { mutableStateOf("") }
+    var supaKey by remember { mutableStateOf("") }
+    var supaAdvanced by remember { mutableStateOf(false) }
     var supaEmail by remember { mutableStateOf("") }
     var supaPass by remember { mutableStateOf("") }
     var supaStatus by remember { mutableStateOf<String?>(null) }
@@ -752,8 +754,8 @@ private fun ConnectedRows() {
             cloud.syncing -> "Syncing…"
             cloud.signedIn && cloud.realtimeConnected -> "Live (${cloud.email ?: "signed in"})"
             cloud.signedIn -> "Signed in (${cloud.email ?: ""})"
-            cloud.configured -> "Ready to sign in"
-            else -> "Not configured"
+            cloud.configured -> "Cloud Sync server: Configured · Ready to sign in"
+            else -> "Cloud Sync server: Not configured"
         },
         tile = { Box(Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF3ECF8E)), contentAlignment = Alignment.Center) { Icon(Glyph.Refresh, null, tint = Color.White, modifier = Modifier.size(18.dp)) } },
         detail = supaStatus ?: cloud.error ?: "Sync custom playlists, track order, and liked songs across Windows, Android, and iOS.",
@@ -763,24 +765,31 @@ private fun ConnectedRows() {
             RowAction("Sign out", onClick = { DesktopCloudSync.signOut(); supaStatus = "Signed out" })
         }
     }
-    FieldRow("SUPABASE_URL", supaUrl, { supaUrl = it }, placeholder = "https://your-project.supabase.co", inset = ICON_INSET)
-    FieldRow("SUPABASE_ANON_KEY", supaKey, { supaKey = it }, placeholder = "Supabase anon key", inset = ICON_INSET)
     Row(Modifier.padding(start = ICON_INSET, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RowAction("Save Supabase Config", onClick = {
-            DesktopCloudSync.configure(supaUrl, supaKey)
-            supaStatus = "Saved Supabase config"
-        })
+        RowAction(if (supaAdvanced) "Hide custom server" else "Custom server (advanced)", onClick = { supaAdvanced = !supaAdvanced })
+    }
+    if (supaAdvanced) {
+        FieldRow("Supabase URL", supaUrl, { supaUrl = it }, placeholder = "https://your-project.supabase.co", inset = ICON_INSET)
+        FieldRow("Anon / Publishable Key", supaKey, { supaKey = it }, placeholder = "Key", secret = true, inset = ICON_INSET)
+        Row(Modifier.padding(start = ICON_INSET, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RowAction("Save Custom Server", onClick = {
+                if (supaUrl.isNotBlank() && supaKey.isNotBlank()) {
+                    DesktopCloudSync.configure(supaUrl, supaKey)
+                    supaStatus = "Saved custom server"
+                }
+            })
+        }
     }
     if (!cloud.signedIn) {
         FieldRow("Cloud Email", supaEmail, { supaEmail = it }, placeholder = "you@example.com", inset = ICON_INSET)
-        FieldRow("Cloud Password", supaPass, { supaPass = it }, placeholder = "Password", inset = ICON_INSET)
+        FieldRow("Cloud Password", supaPass, { supaPass = it }, placeholder = "Password", secret = true, inset = ICON_INSET)
         Row(Modifier.padding(start = ICON_INSET, end = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RowAction(
                 if (supaBusy) "Signing in…" else "Sign In",
                 onClick = {
                     if (supaBusy || supaEmail.isBlank() || supaPass.isBlank()) return@RowAction
                     supaBusy = true
-                    DesktopCloudSync.configure(supaUrl, supaKey)
+                    if (supaUrl.isNotBlank() && supaKey.isNotBlank()) DesktopCloudSync.configure(supaUrl, supaKey)
                     scope.launch {
                         val res = DesktopCloudSync.signIn(supaEmail, supaPass)
                         supaBusy = false
@@ -794,7 +803,7 @@ private fun ConnectedRows() {
                 onClick = {
                     if (supaBusy || supaEmail.isBlank() || supaPass.isBlank()) return@RowAction
                     supaBusy = true
-                    DesktopCloudSync.configure(supaUrl, supaKey)
+                    if (supaUrl.isNotBlank() && supaKey.isNotBlank()) DesktopCloudSync.configure(supaUrl, supaKey)
                     scope.launch {
                         val res = DesktopCloudSync.signUp(supaEmail, supaPass)
                         supaBusy = false
@@ -1010,14 +1019,14 @@ private fun ConnectRows() {
     }
 }
 
-/** Where else OpenTune is, as the web player's About lists it: rows that leave for the code, the community, the phone and TV apps, the web player. */
+/** Where else OpenMusic is: rows that leave for the code, the phone and TV apps, and the web player. */
 @Composable
 private fun AboutSection() {
     val links = androidx.compose.ui.platform.LocalUriHandler.current
     // Read so a configuration pushed from the dashboard redraws these links.
     com.opentune.data.config.RemoteConfig.state.collectAsState().value
     val config = com.opentune.data.config.RemoteConfig.current
-    Section("About", footer = "OpenMusic is free and open source (GPL-3.0). Derived from NepTune (justshivv/Opentune).") {
+    Section("About", footer = "OpenMusic is free and open source (GPL-3.0).") {
         SettingRow(
             "OpenMusic ${BuildConfig.VERSION_NAME} for computers",
             detail = "Settings and playlists are kept in ${appContext.getFilesDir().parentFile.absolutePath}.",
@@ -1027,12 +1036,10 @@ private fun AboutSection() {
         UpdateAndUsageRows()
         listOf(
             Triple("Source code", "GitHub", config.github) to (Glyph.Code to Color(0xFF24292F)),
-            Triple("Community", "Discord", config.discord) to (null to Brand.Discord),
             Triple("OpenMusic for Android", "Download", "${config.github.trimEnd('/')}/releases/latest") to (Glyph.Phone to Color(0xFF2FA84F)),
-            Triple("OpenMusic on TV", null, config.tv) to (Glyph.Tv to Color(0xFF3478F6)),
-            Triple("Web player", null, config.web) to (Glyph.Globe to Color(0xFF8E5BD8)),
-            Triple("Build an add-on", null, "https://justshivv.github.io/Opentune/addons/") to (Glyph.Wrench to Color(0xFFE5483A)),
-        ).plus(
+            Triple("OpenMusic on TV", null as String?, config.tv) to (Glyph.Tv to Color(0xFF3478F6)),
+            Triple("Web player", null as String?, config.web) to (Glyph.Globe to Color(0xFF8E5BD8)),
+        ).filter { it.first.third?.isNotBlank() == true }.plus(
             // The website, social accounts, donation page and privacy policy, each only when the dashboard sets it.
             listOfNotNull(config.website?.let { Triple("Website", null, it) to (Glyph.Globe to Color(0xFF2F7D6D)) }) +
                 config.socials.map { (key, url) -> Triple(SOCIAL_NAMES[key] ?: key, null, url) to (Glyph.ArrowUpRight to Color(0xFF55575E)) } +

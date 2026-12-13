@@ -240,9 +240,9 @@ fun LocalMusicScreen(contentPadding: PaddingValues, actions: SongActions, onBack
                                         "Play music saved on your phone",
                                         Modifier.padding(top = 32.dp),
                                         message = when {
-                                            library.localTree != null -> "NepTune can't open the folder you picked any more. Pick it again, or allow access to all audio files."
-                                            refused -> "Access to audio files is off for NepTune. You can allow it in the app's settings, or pick one folder for NepTune to read."
-                                            else -> "Allow NepTune to read your audio files, or pick one folder for it to read instead. Nothing leaves your device."
+                                            library.localTree != null -> "OpenMusic can't open the folder you picked any more. Pick it again, or allow access to all audio files."
+                                            refused -> "Access to audio files is off for OpenMusic. You can allow it in the app's settings, or pick one folder for OpenMusic to read."
+                                            else -> "Allow OpenMusic to read your audio files, or pick one folder for it to read instead. Nothing leaves your device."
                                         },
                                         action = {
                                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

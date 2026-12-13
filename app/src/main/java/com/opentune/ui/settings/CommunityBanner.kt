@@ -1,73 +1,12 @@
 package com.opentune.ui.settings
 
-import com.opentune.ui.theme.AppShapes
-
-import android.content.Intent
-import androidx.core.net.toUri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import com.opentune.ui.theme.Icon
-import androidx.compose.material3.MaterialTheme
-import com.opentune.ui.theme.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.vectorResource
-import com.opentune.ui.theme.AppIcons
 
-/**
- * Discord's channel invite. The whole row is the button: it fills its slot in
- * the settings card edge to edge in the brand's blurple, so the card's own
- * rounded corners shape it; in the Poster layout, with no card, it rounds itself. Pass a clip
- * in [modifier] where it stands alone.
- */
-@Composable
-internal fun CommunityBanner(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    Row(
-        modifier
-            .fillMaxWidth()
-            // The Poster layout's groups have no card to shape it, so it rounds itself.
-            .then(
-                if (com.opentune.ui.components.posterLayout()) Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                    .clip(AppShapes.large)
-                else Modifier,
-            )
-            .background(DISCORD_BLURPLE)
-            .clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, com.opentune.ui.components.Support.DISCORD.toUri())) } }
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(discordLogo, null, Modifier.size(26.dp), tint = Color.White)
-        Box(Modifier.width(26.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Join the Discord", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
-            Text(
-                "Talk to other listeners and help shape what's next",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.8f),
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        Icon(ImageVector.vectorResource(AppIcons.KeyboardArrowRight), null, tint = Color.White, modifier = Modifier.padding(start = 12.dp))
-    }
-}
-
+/** The project's logo mark, as the welcome and settings draw it. */
 internal val DISCORD_BLURPLE = Color(0xFF5865F2)
 
 internal val discordLogo: ImageVector by lazy {

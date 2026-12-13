@@ -10,9 +10,9 @@ import org.junit.Test
 class DesktopServicesTest {
     @Test
     fun theLatestReleaseIsReadFromItsAddress() {
-        assertEquals("1.1.0", Updates.versionIn("https://github.com/justshivv/Opentune/releases/tag/v1.1.0"))
-        assertEquals("1.2.0-beta.1", Updates.versionIn("https://github.com/justshivv/Opentune/releases/tag/v1.2.0-beta.1"))
-        assertNull(Updates.versionIn("https://github.com/justshivv/Opentune/releases"))
+        assertEquals("1.1.0", Updates.versionIn("https://github.com/al0k-commits/Open-Music/releases/tag/v1.1.0"))
+        assertEquals("1.2.0-beta.1", Updates.versionIn("https://github.com/al0k-commits/Open-Music/releases/tag/v1.2.0-beta.1"))
+        assertNull(Updates.versionIn("https://github.com/al0k-commits/Open-Music/releases"))
     }
 
     @Test

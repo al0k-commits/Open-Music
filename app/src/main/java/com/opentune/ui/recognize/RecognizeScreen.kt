@@ -127,7 +127,7 @@ fun RecognizeScreen(contentPadding: PaddingValues, onPlay: (Song) -> Unit, onBac
     // Opened from the widget or the Quick Settings tile: listening starts straight away; from
     // the card over other apps' Open, the song it found is already up.
     LaunchedEffect(listenAtOnce) { if (listenAtOnce && !com.opentune.widget.RecognizeLaunch.takeShowFound()) listen() }
-    // The tile, widget and shortcut can listen without leaving the app on screen once NepTune
+    // The tile, widget and shortcut can listen without leaving the app on screen once OpenMusic
     // may display over other apps; until then, a line offering it. Checked again on coming back
     // from Android's settings, and the widget's tap follows.
     val ui by com.opentune.data.settings.AppSettings.ui.collectAsState()
@@ -197,7 +197,7 @@ fun RecognizeScreen(contentPadding: PaddingValues, onPlay: (Song) -> Unit, onBac
                                     listening -> "Listening…"
                                     stage == Stage.MISSED -> "Couldn't name that one"
                                     stage == Stage.FAILED -> (state as? Recognizer.State.Failed)?.reason ?: "Something went wrong"
-                                    denied -> "NepTune needs the microphone to listen"
+                                    denied -> "OpenMusic needs the microphone to listen"
                                     else -> "Tap to find the song playing near you"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
@@ -250,7 +250,7 @@ fun RecognizeScreen(contentPadding: PaddingValues, onPlay: (Song) -> Unit, onBac
 
 /**
  * One line offering "Display over other apps", so the tile, widget and shortcut can listen
- * without leaving the app on screen (a video app there pauses when NepTune opens over it).
+ * without leaving the app on screen (a video app there pauses when OpenMusic opens over it).
  */
 @Composable
 private fun OverlayHint(onAllow: () -> Unit, onDismiss: () -> Unit) {

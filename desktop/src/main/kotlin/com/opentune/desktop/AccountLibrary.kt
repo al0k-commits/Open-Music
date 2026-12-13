@@ -307,7 +307,7 @@ internal object AccountLibrary {
      * The titles of the playlist Connect keeps: ConnectAccountSync.TITLE on the phone, and the
      * name from before the rename, which the web player and older phone apps still use.
      */
-    val CONNECT_PLAYLISTS = setOf("NepTune Connect", "OpenTune Connect")
+    val CONNECT_PLAYLISTS = setOf("OpenMusic Connect", "OpenTune Connect")
 
     /** [list] with [song] liked (first) or unliked. */
     fun applyLike(list: List<Song>, song: Song, liked: Boolean): List<Song> {

@@ -26,8 +26,8 @@ data class AppConfig(
     val sections: List<RemoteSection> = RemoteConfigProtocol.sectionIds.map { RemoteSection(it) },
     val banners: List<RemoteBanner> = emptyList(), val playlists: List<RemotePlaylist> = emptyList(),
     val sources: List<RemoteSource>? = null,
-    val github: String = "https://github.com/justshivv/Opentune", val discord: String = "https://discord.gg/aqGA9ekG2H",
-    val web: String = "https://justshivv.github.io/Opentune/player/", val tv: String = "https://justshivv.github.io/Opentune/",
+    val github: String = "https://github.com/al0k-commits/Open-Music", val discord: String = "",
+    val web: String = "", val tv: String = "",
     val timeoutMs: Long = 8000, val retries: Int = 2, val communityPrompts: Boolean = true,
     /** The optional links the dashboard set (website, privacy, donate and social accounts), by key; unset ones are absent. */
     val extra: Map<String, String> = emptyMap(),
@@ -153,10 +153,11 @@ object RemoteConfig {
     private val mutex = Mutex()
     private var lastAttempt = 0L
     private val client by lazy { OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false).followSslRedirects(false).callTimeout(8, TimeUnit.SECONDS).build() }
+    /** This build keeps its own defaults: no stored configuration from another dashboard is read. */
     fun init(context: Context) {
         prefs = context.getSharedPreferences("remote_config", 0)
-        val p = prefs!!
-        runCatching { RemoteConfigProtocol.verify(p.getString("envelope", "")!!, p.getString("key", "")!!, p.getLong("revision", 0)) }.getOrNull()?.let { mutable.value = it }
+        prefs!!.edit().clear().apply()
+        mutable.value = AppConfig()
     }
     private fun get(path: String): String = client.newCall(Request.Builder().url(ORIGIN + path).build()).execute().use { response ->
         require(response.isSuccessful) { "HTTP ${response.code} for $path" }
@@ -176,7 +177,10 @@ object RemoteConfig {
         return null
     }
 
-    suspend fun refresh(force: Boolean = false): Boolean = mutex.withLock {
+    /** Upstream configuration is off: the built-in defaults stay, and nothing is fetched. */
+    suspend fun refresh(force: Boolean = false): Boolean = false
+
+    private suspend fun refreshUpstream(force: Boolean): Boolean = mutex.withLock {
         val p = prefs ?: return@withLock false
         if (mutable.value.expiresAt <= System.currentTimeMillis()) mutable.value = AppConfig()
         val now = android.os.SystemClock.elapsedRealtime()

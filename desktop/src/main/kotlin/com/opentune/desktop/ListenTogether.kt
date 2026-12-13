@@ -465,7 +465,7 @@ private fun Invite(r: Together.Room) {
                 )
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KeyPill(if (copied == "link") "Copied" else "Copy invite link", if (copied == "link") Glyph.Check else Glyph.Link) {
-                        copyText("Listen with me on NepTune. Room code: ${r.code.pretty}\n${r.code.link}"); copied = "link"
+                        copyText("Listen with me on OpenMusic. Room code: ${r.code.pretty}\n${r.code.link}"); copied = "link"
                     }
                     QuietPill(if (copied == "code") "Copied" else "Copy code", if (copied == "code") Glyph.Check else Glyph.Copy) {
                         copyText(r.code.pretty); copied = "code"

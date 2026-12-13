@@ -73,7 +73,7 @@ object DesktopCloudSync {
             setProperty("SUPABASE_URL", url.trim())
             setProperty("SUPABASE_ANON_KEY", anonKey.trim())
         }
-        runCatching { configFile.outputStream().use { props.store(it, "NepTune Supabase config") } }
+        runCatching { configFile.outputStream().use { props.store(it, "OpenMusic Supabase config") } }
         rebuildClient()
     }
 

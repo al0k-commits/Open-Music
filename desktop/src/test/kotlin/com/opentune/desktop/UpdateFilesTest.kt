@@ -108,7 +108,7 @@ class UpdateFilesTest {
 
         assertTrue(UpdateFiles.verify(sums, sig, key))
         assertEquals(hash, UpdateFiles.expectedHash(sums, sig, key, name))
-        assertNull("no entry for another name", UpdateFiles.expectedHash(sums, sig, key, "NepTune-Classic-v1.2.0-linux-x86_64.rpm"))
+        assertNull("no entry for another name", UpdateFiles.expectedHash(sums, sig, key, "OpenMusic-Classic-v1.2.0-linux-x86_64.rpm"))
 
         val tampered = "${"f".repeat(64)}  $name\n".toByteArray()
         assertFalse(UpdateFiles.verify(tampered, sig, key))
@@ -129,13 +129,13 @@ class UpdateFilesTest {
         val key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public
         assertEquals(
             "This build can't check update signatures, so it opens the release page.",
-            UpdateInstaller.blocker(key = null, machine = windows, appPath = "C:\\Program Files\\NepTune Classic\\NepTune Classic.exe"),
+            UpdateInstaller.blocker(key = null, machine = windows, appPath = "C:\\Program Files\\OpenMusic Classic\\OpenMusic Classic.exe"),
         )
-        assertNull(UpdateInstaller.blocker(key = key, machine = windows, appPath = "C:\\Program Files\\NepTune Classic\\NepTune Classic.exe"))
+        assertNull(UpdateInstaller.blocker(key = key, machine = windows, appPath = "C:\\Program Files\\OpenMusic Classic\\OpenMusic Classic.exe"))
         assertNull(UpdateInstaller.blocker(key = key, machine = appImage, appPath = null))
         // Run from the source, not an installed release.
         assertNotNull(UpdateInstaller.blocker(key = key, machine = debian, appPath = null))
-        assertNotNull(UpdateInstaller.blocker(key = key, machine = linuxArm, appPath = "/opt/opentune/bin/NepTune Classic"))
+        assertNotNull(UpdateInstaller.blocker(key = key, machine = linuxArm, appPath = "/opt/opentune/bin/OpenMusic Classic"))
         // This test build has no key built in (keys/ isn't committed yet), or the right one if it is.
         val built = UpdateFiles.builtInKey
         if (!File("../keys/desktop-update-ed25519.pem").exists()) assertNull(built)

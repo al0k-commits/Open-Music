@@ -158,7 +158,7 @@ fun SettingsScreen(nav: TvNav) {
                 if (signedIn) item(key = "devices:sync") {
                     TvToggleRow(
                         "Sync through my YouTube account", accountSync == true, { Connect.setAccountSync(it) }, Modifier.safeSides(),
-                        subtitle = "Devices signed in to the same account join by themselves. Keeps a private, empty playlist named NepTune Connect in your library.",
+                        subtitle = "Devices signed in to the same account join by themselves. Keeps a private, empty playlist named OpenMusic Connect in your library.",
                         icon = Icons.Rounded.Sync, focusKey = "devices:sync",
                     )
                 }
@@ -199,7 +199,7 @@ fun SettingsScreen(nav: TvNav) {
         }
         item(key = "pause-leaving") {
             TvToggleRow(
-                "Pause when leaving NepTune", playback.pauseWhenLeaving,
+                "Pause when leaving OpenMusic", playback.pauseWhenLeaving,
                 { on -> AppSettings.updatePlayback { it.copy(pauseWhenLeaving = on) } }, Modifier.safeSides(),
                 subtitle = "Going to the TV's home screen or another app pauses the music. Off, it keeps playing", icon = Icons.Rounded.PauseCircle, focusKey = "pause-leaving",
             )
@@ -231,7 +231,7 @@ fun SettingsScreen(nav: TvNav) {
         item(key = "about:title") { TvSectionTitle("About") }
         item(key = "about") {
             TvRowButton(
-                "NepTune for TV", {}, Modifier.safeSides(),
+                "OpenMusic for TV", {}, Modifier.safeSides(),
                 icon = Icons.Rounded.Info, value = com.opentune.core.BuildConfig.VERSION_NAME, focusKey = "about",
             )
         }
@@ -350,12 +350,12 @@ private fun PairPhonePanel(remote: TvRemote, onClose: () -> Unit) {
     PhoneCodePanel(
         title = "Pair a phone",
         message = when {
-            done -> "Paired. Open NepTune on the phone, then Settings, Link a device, TV, to use it as a remote."
+            done -> "Paired. Open OpenMusic on the phone, then Settings, Link a device, TV, to use it as a remote."
             problem != null -> problem!!
             waiting -> "Preparing a private connection…"
             link == null -> "That code ran out. Make a new one."
             else -> Tr.f(
-                "On your phone, open NepTune, then Settings, Link a device, TV, Control the TV, and scan this code. Both must be on the same Wi-Fi. It lasts two minutes. This TV is at {0}.",
+                "On your phone, open OpenMusic, then Settings, Link a device, TV, Control the TV, and scan this code. Both must be on the same Wi-Fi. It lasts two minutes. This TV is at {0}.",
                 at,
             )
         },
@@ -394,7 +394,7 @@ private fun SignInPanel(onClose: () -> Unit) {
             receiver = current
             state = CodeState.Ready
             status = Tr.f(
-                "On your phone, open NepTune, go to Settings, then Link a device, then TV, and scan this code. Both must be on the same Wi-Fi. It lasts two minutes. This TV is at {0}.",
+                "On your phone, open OpenMusic, go to Settings, then Link a device, then TV, and scan this code. Both must be on the same Wi-Fi. It lasts two minutes. This TV is at {0}.",
                 current.offer.host,
             )
             withContext(Dispatchers.IO) { current.receive { cookie -> AccountStore.signIn(cookie); true } }

@@ -30,8 +30,10 @@ import kotlinx.coroutines.launch
 internal fun CloudSyncDialog(onDismiss: () -> Unit) {
     val state by CloudSync.state.collectAsState()
     val scope = rememberCoroutineScope()
-    var url by remember(state.supabaseUrl) { mutableStateOf(state.supabaseUrl) }
-    var anonKey by remember(state.supabaseAnonKey) { mutableStateOf(state.supabaseAnonKey) }
+    // The saved server is never put in a text field: the fields only ever hold a new override.
+    var url by remember { mutableStateOf("") }
+    var anonKey by remember { mutableStateOf("") }
+    var advanced by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -51,36 +53,42 @@ internal fun CloudSyncDialog(onDismiss: () -> Unit) {
                     when {
                         state.signedIn && state.realtimeConnected -> "Connected · Live sync active (${state.email ?: "signed in"})"
                         state.signedIn -> "Signed in as ${state.email ?: "account"}"
-                        state.configured -> "Configured · Sign in to sync playlists and liked songs"
-                        else -> "Enter your Supabase project URL and Anon Key to sync across Windows, Android, and iOS."
+                        state.configured -> "Cloud Sync server: Configured · Sign in to sync playlists and liked songs"
+                        else -> "This build has no Cloud Sync server. Set a custom one below to sync across Windows, Android, and iOS."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("SUPABASE_URL") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = anonKey,
-                    onValueChange = { anonKey = it },
-                    label = { Text("SUPABASE_ANON_KEY") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedButton(
-                    onClick = {
-                        CloudSync.configure(url, anonKey)
-                        statusNote = "Saved Supabase configuration"
-                    },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Save Supabase Config")
+                TextButton(onClick = { advanced = !advanced }) {
+                    Text(if (advanced) "Hide custom server" else "Custom server (advanced)")
+                }
+                if (advanced) {
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        label = { Text("Supabase URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = anonKey,
+                        onValueChange = { anonKey = it },
+                        label = { Text("Anon / Publishable Key") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            CloudSync.configure(url, anonKey)
+                            statusNote = "Saved custom server"
+                        },
+                        enabled = !busy && url.isNotBlank() && anonKey.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Save Custom Server")
+                    }
                 }
 
                 if (state.signedIn) {
@@ -123,7 +131,7 @@ internal fun CloudSyncDialog(onDismiss: () -> Unit) {
                             onClick = {
                                 busy = true
                                 statusNote = null
-                                CloudSync.configure(url, anonKey)
+                                if (url.isNotBlank() && anonKey.isNotBlank()) CloudSync.configure(url, anonKey)
                                 scope.launch {
                                     val res = CloudSync.signIn(email, password)
                                     busy = false
@@ -142,7 +150,7 @@ internal fun CloudSyncDialog(onDismiss: () -> Unit) {
                             onClick = {
                                 busy = true
                                 statusNote = null
-                                CloudSync.configure(url, anonKey)
+                                if (url.isNotBlank() && anonKey.isNotBlank()) CloudSync.configure(url, anonKey)
                                 scope.launch {
                                     val res = CloudSync.signUp(email, password)
                                     busy = false

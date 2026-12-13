@@ -89,7 +89,7 @@ object SongWiki {
     private suspend fun get(url: String): String? = runInterruptible(Dispatchers.IO) {
         runCatching {
             // Wikimedia asks every client to say who it is.
-            Http.client.newCall(Request.Builder().url(url).header("User-Agent", "NepTune (+https://github.com/justshivv/Opentune)").build()).execute()
+            Http.client.newCall(Request.Builder().url(url).header("User-Agent", "OpenMusic (+https://github.com/al0k-commits/Open-Music)").build()).execute()
                 .use { if (it.isSuccessful) it.body?.string() else null }
         }.getOrNull()
     }

@@ -202,7 +202,7 @@ private fun TvPicker(vm: TvRemoteViewModel, tvs: List<Device>, contentPadding: P
             // The TV's own code adds it to your devices as well; an older remote-only code still pairs.
             else -> if (com.opentune.data.connect.WatchCode.parse(text)?.kind == com.opentune.data.connect.WatchCode.TV) {
                 com.opentune.ui.account.PairingLinks.watch.value = com.opentune.data.connect.WatchCode.parse(text)
-            } else if (!vm.pair(text)) Pills.error("That isn't a code from NepTune on a TV. On the TV, open Settings, then Pair a phone, and scan the code it shows.", context)
+            } else if (!vm.pair(text)) Pills.error("That isn't a code from OpenMusic on a TV. On the TV, open Settings, then Pair a phone, and scan the code it shows.", context)
         }
     }
     forgetting?.let { tv ->
@@ -219,7 +219,7 @@ private fun TvPicker(vm: TvRemoteViewModel, tvs: List<Device>, contentPadding: P
         item { PageHeader("Control the TV", onBack = onBack) }
         item {
             Text(
-                "Use this phone as the remote for NepTune on your TV, from anywhere. On the same Wi-Fi it's a trackpad too.",
+                "Use this phone as the remote for OpenMusic on your TV, from anywhere. On the same Wi-Fi it's a trackpad too.",
                 style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
             )
@@ -240,7 +240,7 @@ private fun TvPicker(vm: TvRemoteViewModel, tvs: List<Device>, contentPadding: P
             item {
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Pair your TV once", style = MaterialTheme.typography.titleMedium)
-                    Text("1. On the TV, open NepTune's Settings and choose Pair with your phone.", style = MaterialTheme.typography.bodyMedium)
+                    Text("1. On the TV, open OpenMusic's Settings and choose Pair with your phone.", style = MaterialTheme.typography.bodyMedium)
                     Text("2. Scan the code it shows.", style = MaterialTheme.typography.bodyMedium)
                     Text("After that the TV is one of your devices, and this phone its remote.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -254,7 +254,7 @@ private fun TvPicker(vm: TvRemoteViewModel, tvs: List<Device>, contentPadding: P
                     when {
                         direct -> Tr.t("On this Wi-Fi · trackpad and buttons")
                         connectId != null -> Tr.t("Online · buttons and typing from anywhere")
-                        else -> Tr.t("Not seen now. Open NepTune on the TV")
+                        else -> Tr.t("Not seen now. Open OpenMusic on the TV")
                     },
                     online = direct || connectId != null,
                     onClick = {

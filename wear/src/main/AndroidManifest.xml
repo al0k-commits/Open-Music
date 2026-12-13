@@ -10,7 +10,7 @@
 
     <application
         android:name=".WearApp"
-        android:label="NepTune"
+        android:label="OpenMusic"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:supportsRtl="true"
@@ -48,7 +48,7 @@
         <service
             android:name=".NowPlayingTile"
             android:exported="true"
-            android:label="NepTune"
+            android:label="OpenMusic"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />

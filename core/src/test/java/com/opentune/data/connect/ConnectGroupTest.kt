@@ -40,7 +40,7 @@ class ConnectGroupTest {
         assertEquals(g, ConnectGroup.parse(g.appLink))
         assertEquals(g, ConnectGroup.parse(g.webLink))
         assertEquals(g, ConnectGroup.parse("  ${g.encoded} "))
-        assertEquals(g, ConnectGroup.parse("https://justshivv.github.io/Opentune/player/#/settings/devices?join=${g.encoded}"))
+        assertEquals(g, ConnectGroup.parse("https://al0k-commits.github.io/Open-Music/#/settings/devices?join=${g.encoded}"))
         assertNull(ConnectGroup.parse("https://example.com/#/settings/devices?join=${g.encoded}"))
         assertNull(ConnectGroup.parse(g.encoded.dropLast(1)))
         assertNull(ConnectGroup.parse("opentune://together/K7QXM2PA9DTE"))

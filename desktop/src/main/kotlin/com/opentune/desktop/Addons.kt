@@ -126,7 +126,7 @@ internal object Addons {
     /** Adds the listener's own add-on, after reading its manifest. */
     suspend fun add(raw: String) {
         val url = manifestUrl(raw)
-        require(!retired(url)) { "NepTune no longer offers this source." }
+        require(!retired(url)) { "OpenMusic no longer offers this source." }
         val manifest = AddonProtocol.manifest(text(url))
         val now = saved.value.sources
         require(now.count { !it.admin } < 20) { "Up to 20 sources can be added" }
@@ -139,9 +139,8 @@ internal object Addons {
 
     // ---- The published catalog ---------------------------------------------------
 
-    /** Where the website says the owner's server is; the catalog is only ever read from one of these. */
-    private const val CONFIG_URL = "https://justshivv.github.io/Opentune/usage-config.json"
-    private val CATALOG_HOSTS = setOf("addon-opentune.rethinknow.in", "opentune-usage.create-a-new-site-with-sites.workers.dev")
+    /** The static catalog in the project's website: plain source entries, no usage or tracking address. */
+    private const val CATALOG_URL = "https://al0k-commits.github.io/Open-Music/addons-catalog.json"
     private const val REFRESH_MS = 15 * 60_000L
     @Volatile private var lastCheck = 0L
 
@@ -193,9 +192,7 @@ internal object Addons {
                     Published(s.id, s.name.take(80), url, s.enabled)
                 }
             } else {
-                val base = JSONObject(text(CONFIG_URL)).getString("apiBase").toHttpUrl()
-                require(base.isHttps && base.host in CATALOG_HOSTS) { "Unexpected source catalog address" }
-                publishedOf(text(base.newBuilder().encodedPath("/v1/addons").build().toString()))
+                publishedOf(text(CATALOG_URL))
             }
             lastCheck = System.currentTimeMillis()
             val merged = merge(saved.value.sources, published)

@@ -13,6 +13,7 @@ struct AppearanceView: View {
     @State private var supaKey = ""
     @State private var email = ""
     @State private var password = ""
+    @State private var advanced = false
     @State private var cloudBusy = false
     @State private var cloudNote: String?
 
@@ -30,13 +31,19 @@ struct AppearanceView: View {
                         cloudNote = "Signed out"
                     }
                 } else {
-                    TextField("SUPABASE_URL", text: $supaUrl)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("SUPABASE_ANON_KEY", text: $supaKey)
-                    Button("Save Supabase Config") {
-                        library.configureCloudSync(url: supaUrl, anonKey: supaKey)
-                        cloudNote = "Saved Supabase config"
+                    Text(library.cloudUrl.isEmpty ? "Cloud Sync server: Not configured" : "Cloud Sync server: Configured")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    DisclosureGroup("Custom server (advanced)", isExpanded: $advanced) {
+                        TextField("Supabase URL", text: $supaUrl)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        SecureField("Anon / Publishable Key", text: $supaKey)
+                        Button("Save Custom Server") {
+                            library.configureCloudSync(url: supaUrl, anonKey: supaKey)
+                            cloudNote = "Saved custom server"
+                        }
+                        .disabled(supaUrl.isEmpty || supaKey.isEmpty)
                     }
                     TextField("Email", text: $email)
                         .textInputAutocapitalization(.never)
@@ -45,7 +52,9 @@ struct AppearanceView: View {
                     HStack {
                         Button(cloudBusy ? "Signing in…" : "Sign In") {
                             cloudBusy = true
-                            library.configureCloudSync(url: supaUrl, anonKey: supaKey)
+                            if !supaUrl.isEmpty && !supaKey.isEmpty {
+                                library.configureCloudSync(url: supaUrl, anonKey: supaKey)
+                            }
                             Task {
                                 let res = await library.signInCloud(email: email, password: password)
                                 cloudBusy = false
@@ -58,7 +67,9 @@ struct AppearanceView: View {
                         Spacer()
                         Button("Sign Up") {
                             cloudBusy = true
-                            library.configureCloudSync(url: supaUrl, anonKey: supaKey)
+                            if !supaUrl.isEmpty && !supaKey.isEmpty {
+                                library.configureCloudSync(url: supaUrl, anonKey: supaKey)
+                            }
                             Task {
                                 let res = await library.signUpCloud(email: email, password: password)
                                 cloudBusy = false
@@ -79,8 +90,8 @@ struct AppearanceView: View {
                 Text("Sync playlists, track order, and liked songs across Windows, Android, and iOS.")
             }
             .onAppear {
-                if supaUrl.isEmpty { supaUrl = library.cloudUrl }
-                if supaKey.isEmpty { supaKey = library.cloudAnonKey }
+                // The saved server stays out of the fields: only a new override is typed here.
+                if supaUrl.isEmpty && supaKey.isEmpty && library.cloudUrl.isEmpty { advanced = true }
             }
             Section {
                 Picker("Appearance", selection: $scheme) {

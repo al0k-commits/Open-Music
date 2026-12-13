@@ -123,7 +123,7 @@ internal fun FestivalCard(prompt: FestivalPrompt) {
             Column(Modifier.weight(1f)) {
                 Text("Festival wishes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "NepTune can greet you on the festivals where you live. It uses your rough location once to know your country, and keeps only that. Not now asks again in about six weeks.",
+                    "OpenMusic can greet you on the festivals where you live. It uses your rough location once to know your country, and keeps only that. Not now asks again in about six weeks.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )

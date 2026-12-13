@@ -46,7 +46,7 @@ object Lan {
             (ip[0] == 169 && ip[1] == 254 && !(ip[2] == 169 && ip[3] == 254))
     }
 
-    /** The private ranges every NepTune has accepted: what an older phone takes as a code's main address. */
+    /** The private ranges every OpenMusic has accepted: what an older phone takes as a code's main address. */
     fun classicIpv4(host: String): Boolean {
         val ip = octets(host) ?: return false
         return ip[0] == 10 || (ip[0] == 172 && ip[1] in 16..31) || (ip[0] == 192 && ip[1] == 168)

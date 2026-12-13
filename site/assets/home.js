@@ -98,7 +98,7 @@
   /* Releases. releases.json is written next to this page each time the site deploys, and
      the site deploys after every release, so it names the newest build without an edit.
      GitHub's API is asked as well for download counts, when its hourly limit allows. */
-  const LATEST_PAGE = "https://github.com/justshivv/Opentune/releases/latest";
+  const LATEST_PAGE = "https://github.com/al0k-commits/Open-Music/releases/latest";
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const mb = (bytes) => (bytes / 1048576).toFixed(1) + " MB";
   const ago = (iso) => {
@@ -156,8 +156,8 @@
       (apk && apk.size ? " · universal APK, " + mb(apk.size) : "") + ".";
     // Desktop buttons go straight to this release's files once it has them.
     const file = (test) => (rel.assets || []).find((a) => test(a.name));
-    // The Electron app's installers; NepTune Classic is retired, so its files on older releases are passed over.
-    const current = (re) => file((name) => !/^NepTune-Classic-/.test(name) && re.test(name));
+    // The Electron app's installers; OpenMusic Classic is retired, so its files on older releases are passed over.
+    const current = (re) => file((name) => !/^OpenMusic-Classic-/.test(name) && re.test(name));
     const desktop = { windows: current(/-win-x64\.exe$/) || current(/-win\.exe$/), mac: current(/-mac-arm64\.dmg$/) || current(/\.dmg$/), linux: current(/-linux-x86_64\.AppImage$/) || current(/\.AppImage$/) };
     document.querySelectorAll("[data-desktop]").forEach((link) => {
       const a = desktop[link.dataset.desktop];
@@ -167,7 +167,7 @@
     });
     $("rel-intro").textContent = "The newest of " + list.length + (list.length === 1 ? " published build" : " published builds") + ", straight from GitHub Releases.";
     $("rel-source").innerHTML = (live ? "Read live from GitHub." : "As of this site's last update, which follows every release.") +
-      ' <a href="https://github.com/justshivv/Opentune/releases">See every release on GitHub</a>';
+      ' <a href="https://github.com/al0k-commits/Open-Music/releases">See every release on GitHub</a>';
   }
 
   const published = (list) => (Array.isArray(list) ? list.filter((r) => !r.draft && !r.prerelease) : []);
@@ -176,16 +176,16 @@
   getJson("releases.json", { cache: "no-cache" }).then(published)
     .then((list) => { if (list.length) { renderReleases(list, false); shown = true; } })
     .catch(() => {})
-    .then(() => getJson("https://api.github.com/repos/justshivv/Opentune/releases?per_page=10"))
+    .then(() => getJson("https://api.github.com/repos/al0k-commits/Open-Music/releases?per_page=10"))
     .then(published)
     .then((list) => { if (list.length) { renderReleases(list, true); shown = true; } })
     .catch(() => {})
     .then(() => {
       if (shown) return;
-      $("rel-source").innerHTML = 'Couldn\'t load the list just now. <a href="https://github.com/justshivv/Opentune/releases">See every release on GitHub</a>.';
+      $("rel-source").innerHTML = 'Couldn\'t load the list just now. <a href="https://github.com/al0k-commits/Open-Music/releases">See every release on GitHub</a>.';
     });
 
-  getJson("https://api.github.com/repos/justshivv/Opentune")
+  getJson("https://api.github.com/repos/al0k-commits/Open-Music")
     .then((repo) => {
       if (!(repo.stargazers_count > 0)) return;
       const s = $("stars");

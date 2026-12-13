@@ -199,7 +199,7 @@ internal class MiniPrefs(private val prefs: android.content.SharedPreferences) {
  * carry on as they are.
  *
  * Opened from the top bar's button, Ctrl+Shift+M or the tray. Opening it minimises the main
- * window (a setting); "Back to NepTune" brings that back and closes the mini player. With the
+ * window (a setting); "Back to OpenMusic" brings that back and closes the mini player. With the
  * main window closed into the tray, the mini player stays; without a tray, closing the main
  * window while the mini player is open only hides it, and closing the mini player then brings
  * the main window back, so the music never stops because a window closed.
@@ -335,7 +335,7 @@ internal object MiniWindow {
         if (!WindowsFrame.isWindows11 || seeThrough || handle == 0L) return
         runCatching {
             WindowsFrame.api?.dwm?.DwmSetWindowAttribute(Pointer(handle), DWMWA_WINDOW_CORNER_PREFERENCE, intArrayOf(DWMWCP_ROUND), 4)
-        }.onFailure { System.err.println("NepTune: mini player corners not rounded: $it") }
+        }.onFailure { System.err.println("OpenMusic: mini player corners not rounded: $it") }
     }
 
     /**
@@ -409,7 +409,7 @@ internal fun MiniPlayerWindow(appShown: Boolean, keepsRunning: Boolean, showApp:
     Window(
         onCloseRequest = close,
         state = state,
-        title = "NepTune mini player",
+        title = "OpenMusic mini player",
         icon = rememberLogo(Logo.APP),
         undecorated = true,
         transparent = MiniWindow.seeThrough,

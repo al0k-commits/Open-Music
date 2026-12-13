@@ -85,7 +85,7 @@ internal fun Modifier.wash(top: Color, glow: Color, bottom: Color): Modifier = d
 
 internal fun Modifier.wash(look: Palette): Modifier = wash(look.top, look.glow, look.bottom)
 
-/** "Wrapped 26" or "Replay · This week" at the left, the NepTune mark and name at the right. */
+/** "Wrapped 26" or "Replay · This week" at the left, the OpenMusic mark and name at the right. */
 @Composable
 internal fun NameRow(label: String, modifier: Modifier = Modifier, size: TextUnit = 14.sp) {
     val k = size.value / 14f
@@ -98,7 +98,7 @@ internal fun NameRow(label: String, modifier: Modifier = Modifier, size: TextUni
             translate(-27.8f * m, -34.9f * m) { scale(m, m, Offset.Zero) { drawPath(mark, Color.White) } }
         }
         Spacer(Modifier.width(6.dp * k))
-        Text("NepTune", style = type(size, FontWeight.SemiBold))
+        Text("OpenMusic", style = type(size, FontWeight.SemiBold))
     }
 }
 
@@ -292,7 +292,7 @@ internal val ShareDensity = Density(SHARE_WIDTH / 412f, fontScale = 1f)
 /**
  * [content] laid out as the shared picture, [SHARE_WIDTH] by [SHARE_HEIGHT], and recorded
  * into [layer] without being drawn: the page, finished, on its own wash to every edge, the
- * name row and NepTune mark at the top, and nothing kept clear for the bars and buttons
+ * name row and OpenMusic mark at the top, and nothing kept clear for the bars and buttons
  * that aren't on it. The content is told it's [StoryMode.sharing], so it leaves its
  * buttons out, and it plays no feels.
  */

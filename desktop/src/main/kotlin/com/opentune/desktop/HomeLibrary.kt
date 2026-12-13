@@ -185,7 +185,7 @@ internal fun HomePage(onOpen: (ShelfItem) -> Unit, onOpenAny: (Any) -> Unit) {
             }) {
                 val since = remember { System.nanoTime() }
                 ShelfScroller(ShelfKind.SQUARE) {
-                    shelfItems(featured.map { p -> ShelfItem(p.title, "Playlist • NepTune picks", p.artwork, null, p.browseId) }, ShelfKind.SQUARE, since) { _, card ->
+                    shelfItems(featured.map { p -> ShelfItem(p.title, "Playlist • OpenMusic picks", p.artwork, null, p.browseId) }, ShelfKind.SQUARE, since) { _, card ->
                         SquareLockup(card, onOpen = { onOpen(card) }, onPlay = rememberCardPlay(card))
                     }
                 }

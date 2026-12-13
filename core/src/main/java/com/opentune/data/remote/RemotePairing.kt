@@ -131,7 +131,7 @@ class RemoteInvite internal constructor(
     /** What a scanned code turned out to be, for the phone to say. */
     sealed interface Read {
         data class Invite(val invite: RemoteInvite) : Read
-        /** Not a pairing code for the remote at all (it may be another NepTune code: see [ScannedCode]). */
+        /** Not a pairing code for the remote at all (it may be another OpenMusic code: see [ScannedCode]). */
         data object NotAnInvite : Read
         /** It starts like one, but the rest is cut off or garbled. */
         data object Damaged : Read
@@ -182,7 +182,7 @@ class RemoteInvite internal constructor(
 }
 
 /**
- * Which kind of NepTune code a scan read, so either of the phone's scanners can hand it to the
+ * Which kind of OpenMusic code a scan read, so either of the phone's scanners can hand it to the
  * right place: a TV shows one code to sign it in and another to pair the phone as a remote.
  */
 enum class ScannedCode {
@@ -192,9 +192,9 @@ enum class ScannedCode {
     WEB_SIGN_IN,
     /** A TV's code for pairing this phone as its remote: opentune://remote/… */
     REMOTE,
-    /** Some other NepTune link. */
+    /** Some other OpenMusic link. */
     OTHER_NEPTUNE,
-    /** Not a NepTune code. */
+    /** Not a OpenMusic code. */
     NOT_NEPTUNE;
 
     companion object {
@@ -203,7 +203,7 @@ enum class ScannedCode {
             return when {
                 t.startsWith("opentune://pair/web", ignoreCase = true) -> WEB_SIGN_IN
                 t.startsWith("opentune://pair", ignoreCase = true) -> SIGN_IN
-                t.startsWith("https://justshivv.github.io/Opentune/pair/", ignoreCase = true) -> SIGN_IN
+                t.startsWith("https://al0k-commits.github.io/Open-Music/pair/", ignoreCase = true) -> SIGN_IN
                 t.startsWith("opentune://remote", ignoreCase = true) -> REMOTE
                 t.startsWith("opentune://", ignoreCase = true) -> OTHER_NEPTUNE
                 else -> NOT_NEPTUNE

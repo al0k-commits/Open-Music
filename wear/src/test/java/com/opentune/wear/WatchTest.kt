@@ -97,12 +97,12 @@ class WatchTest {
     }
 
     @Test fun tileAndComplicationWords() {
-        assertEquals(TileText("Nothing playing", "Tap to open NepTune", false, false), TileText.of(null))
+        assertEquals(TileText("Nothing playing", "Tap to open OpenMusic", false, false), TileText.of(null))
         val here = Shown(Song("x", "Title", "Artist", null), true)
         assertEquals(TileText("Title", "Artist", true, true), TileText.of(here))
         assertEquals("On Pixel 9", TileText.of(here.copy(on = "Pixel 9")).line)
         assertEquals("Title", TileText.short(here))
-        assertEquals("NepTune", TileText.short(null))
+        assertEquals("OpenMusic", TileText.short(null))
         assertEquals("Title · Artist", TileText.long(here))
     }
 

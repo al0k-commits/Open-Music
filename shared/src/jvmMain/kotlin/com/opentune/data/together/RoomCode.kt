@@ -33,9 +33,9 @@ class RoomCode private constructor(val raw: String) {
     /** The plain text of a [seal]ed message, or null if it isn't one of this room's. */
     fun open(sealed: String): String? = gcmOpen(key, tag, sealed)
 
-    /** A link that opens the room in OpenTune. */
+    /** A link that opens the room in OpenMusic. */
     val appLink: String get() = "opentune://together/$raw"
-    val link: String get() = "https://justshivv.github.io/Opentune/together/#code=$raw"
+    val link: String get() = "https://al0k-commits.github.io/Open-Music/together/#code=$raw"
 
     override fun equals(other: Any?) = other is RoomCode && other.raw == raw
     override fun hashCode() = raw.hashCode()
@@ -57,7 +57,7 @@ class RoomCode private constructor(val raw: String) {
             val uri = runCatching { java.net.URI(value) }.getOrNull()
             val candidate = when {
                 uri?.scheme.equals("opentune", ignoreCase = true) && uri?.host == "together" -> uri.path.trim('/')
-                uri?.scheme == "https" && uri.host == "justshivv.github.io" && uri.path.trimEnd('/') == "/Opentune/together" ->
+                uri?.scheme == "https" && uri.host == "al0k-commits.github.io" && uri.path.trimEnd('/') == "/Open-Music/together" ->
                     uri.fragment?.takeIf { it.startsWith("code=") }?.removePrefix("code=") ?: return null
                 uri?.scheme != null -> return null
                 else -> value

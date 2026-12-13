@@ -146,7 +146,7 @@ internal fun PairWithPhonePanel(remote: TvRemote?, onClose: () -> Unit) {
     PhoneCodePanel(
         title = "Pair with your phone",
         message = if (state == CodeState.Ready) {
-            "On your phone, open NepTune, then Settings, Your devices, Scan a code, and scan this one. The phone can sign this TV in to YouTube Music too. It doesn't have to be on the same Wi-Fi."
+            "On your phone, open OpenMusic, then Settings, Your devices, Scan a code, and scan this one. The phone can sign this TV in to YouTube Music too. It doesn't have to be on the same Wi-Fi."
         } else status,
         link = link,
         state = state,

@@ -83,7 +83,7 @@ internal fun AddSourceSheet(link: String, onClose: () -> Unit) {
     FloatingCard(
         onDismiss = { if (!adding) onClose() },
         title = headerName ?: Tr.t("Add a source"),
-        subtitle = if (identified) Tr.t("The official addon for NepTune") else null,
+        subtitle = if (identified) Tr.t("The official addon for OpenMusic") else null,
         logo = if (identified) com.opentune.R.drawable.ic_aertune else null,
         icon = if (identified) null else ImageVector.vectorResource(AppIcons.LibraryMusic),
         dismissible = !adding,

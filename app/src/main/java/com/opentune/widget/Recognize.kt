@@ -23,9 +23,9 @@ import com.opentune.R
 
 /**
  * Ways to name a song from outside the app: a home-screen widget, a Quick Settings tile and
- * the icon's shortcut. Where NepTune may display over other apps ([RecognizeOverlay.usable]),
+ * the icon's shortcut. Where OpenMusic may display over other apps ([RecognizeOverlay.usable]),
  * each listens in a small card over the app on screen, which keeps playing; otherwise each
- * opens NepTune listening, as it always did (and where the microphone permission is still to
+ * opens OpenMusic listening, as it always did (and where the microphone permission is still to
  * be asked for, which only the app can do).
  */
 object RecognizeLaunch {

@@ -36,7 +36,7 @@ class WearApp : Application(), SingletonImageLoader.Factory {
         WatchDownloads.rules()
         Core.init(this, phone = false, form = "watch")
         WatchDownloads.init(this)
-        // The playback notification marks NepTune on the watch face while music plays.
+        // The playback notification marks OpenMusic on the watch face while music plays.
         com.opentune.playback.PlaybackHooks.notificationProvider = { OngoingPlayback(it) }
         com.opentune.playback.PlaybackHooks.sharedPlayer = { WatchNow.player(it) }
         com.opentune.playback.PlaybackHooks.steadyPosition = true

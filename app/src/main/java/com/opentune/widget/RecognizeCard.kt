@@ -196,7 +196,7 @@ private fun Found(card: RecognizeOverlay.Card.Found, actions: RecognizeCardActio
             Button(onClick = actions.onPlay, enabled = !card.finding, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
                 Icon(ImageVector.vectorResource(AppIcons.PlayArrow), null, Modifier.size(20.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (card.finding) "Finding it…" else "Play in NepTune", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (card.finding) "Finding it…" else "Play in OpenMusic", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             FilledTonalButton(onClick = actions.onOpen, contentPadding = PaddingValues(horizontal = 14.dp)) {
                 Text("Open", maxLines = 1)
@@ -245,7 +245,7 @@ private fun Missed(title: String, line: String, openApp: Boolean, actions: Recog
                 Text("Try again")
             }
             if (openApp) {
-                Button(onClick = actions.onOpenApp) { Text("Open NepTune") }
+                Button(onClick = actions.onOpenApp) { Text("Open OpenMusic") }
             }
         }
     }

@@ -154,7 +154,7 @@ internal class MiniActions(
  * The mini player's card: a slim strip (the cover, the song, previous, play and next, a fine
  * line along its foot for where the song is), or the cover alone filling a square. Under the
  * pointer, or with the keyboard in it, the extras come up: like, volume, keep on top, back to
- * NepTune and close; on the square the song and the controls rise over a dark fade at its foot.
+ * OpenMusic and close; on the square the song and the controls rise over a dark fade at its foot.
  *
  * Its fill is the theme's surface leaning toward the cover's colour, a little see-through when
  * [seeThrough] (the window behind it is then clear), with a hairline edge and a soft shadow.
@@ -257,7 +257,7 @@ private fun MiniCompact(
                             MiniVolume(info.volume, idle, wash, small = true, size = 22.dp, iconSize = 14.5.dp)
                             MiniButton(Glyph.Search, if (searchOpen) "Close search" else "Search songs", actions.toggleSearch, if (searchOpen) keyColour() else idle, wash, small = true, size = 22.dp, iconSize = 14.5.dp)
                             MiniPin(pinned, actions.togglePin, idle, wash, small = true, size = 22.dp, iconSize = 14.5.dp)
-                            MiniButton(Glyph.External, "Back to NepTune", actions.backToApp, idle, wash, small = true, size = 22.dp, iconSize = 14.5.dp)
+                            MiniButton(Glyph.External, "Back to OpenMusic", actions.backToApp, idle, wash, small = true, size = 22.dp, iconSize = 14.5.dp)
                             MiniButton(Glyph.Close, "Close the mini player", actions.close, idle, wash, small = true, size = 22.dp, iconSize = 14.5.dp)
                         }
                     }
@@ -330,7 +330,7 @@ private fun MiniArtwork(
             Spacer(Modifier.weight(1f))
             MiniButton(Glyph.Search, if (searchOpen) "Close search" else "Search songs", actions.toggleSearch, white, wash, small = true)
             MiniPin(pinned, actions.togglePin, white, wash, small = true, lit = white)
-            MiniButton(Glyph.External, "Back to NepTune", actions.backToApp, white, wash, small = true)
+            MiniButton(Glyph.External, "Back to OpenMusic", actions.backToApp, white, wash, small = true)
             MiniButton(Glyph.Close, "Close the mini player", actions.close, white, wash, small = true)
         }
         Column(

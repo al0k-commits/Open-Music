@@ -42,18 +42,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.opentune.ui.components.Support
 import com.opentune.ui.components.glass
-import com.opentune.ui.settings.DISCORD_BLURPLE
-import com.opentune.ui.settings.discordLogo
 import com.opentune.ui.settings.githubLogo
 import com.opentune.ui.theme.AppIcons
 import com.opentune.ui.theme.Icon
 import com.opentune.ui.theme.Text
 
-/** The project's two front doors, as the remote config names them when they're opened. */
+/** The project's front door, as the remote config names it when it's opened. */
 internal object CommunityLinks {
-    /** OpenTune on GitHub, read when opened so a link changed from the dashboard is followed. */
+    /** OpenMusic on GitHub, read when opened so a link changed from the dashboard is followed. */
     val github: String get() = Support.REPO
-    val discord: String get() = Support.DISCORD
 
     fun intent(url: String): Intent = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
 
@@ -67,13 +64,13 @@ internal object CommunityLinks {
         false
     }
 
-    /** "github.com/justshivv/Opentune" from the link: what to type where nothing opens it. */
+    /** "github.com/al0k-commits/Open-Music" from the link: what to type where nothing opens it. */
     fun shown(url: String): String = url.substringAfter("://").removePrefix("www.").trimEnd('/')
 }
 
 /**
- * The last step: an invitation to star OpenTune on GitHub and to join its Discord.
- * Each only opens the link; nothing is done on anyone's account, and both are optional.
+ * The last step: an invitation to star OpenMusic on GitHub.
+ * It only opens the link; nothing is done on anyone's account, and it's optional.
  */
 @Composable
 internal fun CommunityStep(reduceMotion: Boolean) {
@@ -83,26 +80,16 @@ internal fun CommunityStep(reduceMotion: Boolean) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
             StepTitle(
                 "Made together",
-                "NepTune is free and open source, and it grows with the people who listen on it. Both of these are optional.",
+                "OpenMusic is free and open source, and it grows with the people who listen on it. This is optional.",
             )
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CommunityCard(
                     logo = githubLogo,
                     accent = MaterialTheme.colorScheme.onSurface,
                     onAccent = MaterialTheme.colorScheme.surface,
-                    title = "Star NepTune on GitHub",
+                    title = "Star OpenMusic on GitHub",
                     line = "A star helps more listeners find the app. It opens GitHub, where you can star it if you like.",
                     url = { CommunityLinks.github },
-                    reduceMotion = reduceMotion,
-                    context = context,
-                )
-                CommunityCard(
-                    logo = discordLogo,
-                    accent = DISCORD_BLURPLE,
-                    onAccent = Color.White,
-                    title = "Join the Discord",
-                    line = "Talk to other listeners, report bugs and hear about new features first.",
-                    url = { CommunityLinks.discord },
                     reduceMotion = reduceMotion,
                     context = context,
                 )

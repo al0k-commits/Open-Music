@@ -210,7 +210,7 @@ class RemoteLinkTest {
     @Test fun eitherScannerKnowsTheOtherCode() {
         val signIn = com.opentune.data.account.PairingOffer.create("192.168.1.20", 40000)
         assertEquals(ScannedCode.SIGN_IN, ScannedCode.of(signIn.link))
-        assertEquals(ScannedCode.SIGN_IN, ScannedCode.of("https://justshivv.github.io/Opentune/pair/#abc"))
+        assertEquals(ScannedCode.SIGN_IN, ScannedCode.of("https://al0k-commits.github.io/Open-Music/pair/#abc"))
         assertEquals(ScannedCode.WEB_SIGN_IN, ScannedCode.of("opentune://pair/web#abc"))
         assertEquals(ScannedCode.REMOTE, ScannedCode.of(host.createInvite().link))
         assertEquals(ScannedCode.OTHER_NEPTUNE, ScannedCode.of("opentune://together/ABCD"))

@@ -29,10 +29,10 @@ def prepare(commit, output):
     (output / 'release.json').write_text(json.dumps({
         'name': 'OpenTune', 'packageName': 'com.opentune', 'versionName': version,
         'versionCode': code, 'sourceCommit': commit,
-        'website': 'https://justshivv.github.io/Opentune/',
-        'privacyPolicy': 'https://justshivv.github.io/Opentune/privacy/',
-        'sourceCode': 'https://github.com/justshivv/Opentune',
-        'releasePage': 'https://github.com/justshivv/Opentune/releases/latest',
+        'website': 'https://al0k-commits.github.io/Open-Music/',
+        'privacyPolicy': 'https://al0k-commits.github.io/Open-Music/privacy/',
+        'sourceCode': 'https://github.com/al0k-commits/Open-Music',
+        'releasePage': 'https://github.com/al0k-commits/Open-Music/releases/latest',
         'fdroidStatus': 'Submission draft; source build and scanner review required',
     }, indent=2) + '\n')
     shutil.copy(ROOT / 'docs/publishing.md', output / 'PUBLISHING.md')

@@ -109,7 +109,7 @@ internal object UpdateInstaller {
         val sums = bytes(pick.sums ?: throw Problem(NOT_HERE), 1 shl 20) ?: throw Problem(NOT_HERE)
         val sig = bytes(pick.sig ?: throw Problem(UNSIGNED), 4096)?.decodeToString() ?: throw Problem(UNSIGNED)
         if (!UpdateFiles.verify(sums, sig, key)) {
-            throw Problem("The release's checksum list isn't signed with NepTune's key, so nothing was installed.")
+            throw Problem("The release's checksum list isn't signed with OpenMusic's key, so nothing was installed.")
         }
         val expected = UpdateFiles.parseSums(sums.decodeToString())[name]
             ?: throw Problem("The signed checksum list has no entry for this system's file, so nothing was installed.")
@@ -210,7 +210,7 @@ internal object UpdateInstaller {
                         start(listOf("xdg-open", ready.file.absolutePath))
                         _step.value = Step.Opened(
                             ready.version,
-                            "The update opened in your system's software installer. Install it there, then restart NepTune.",
+                            "The update opened in your system's software installer. Install it there, then restart OpenMusic.",
                         )
                     }
                     UpdateFiles.Kind.APPIMAGE -> replaceAppImage(ready)
@@ -232,7 +232,7 @@ internal object UpdateInstaller {
         val running = System.getenv("APPIMAGE")?.takeIf { it.isNotBlank() } ?: throw Problem(NOT_HERE)
         val target = File(running).toPath().toRealPath()
         val dir = target.parent
-        if (!Files.isWritable(dir)) throw Problem("NepTune can't write to $dir, so it can't replace itself there.")
+        if (!Files.isWritable(dir)) throw Problem("OpenMusic can't write to $dir, so it can't replace itself there.")
         val temp = dir.resolve(".${target.fileName}.update")
         try {
             Files.copy(ready.file.toPath(), temp, StandardCopyOption.REPLACE_EXISTING)

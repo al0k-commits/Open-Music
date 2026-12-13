@@ -2754,7 +2754,7 @@ fun PlayerLayout(
                             close()
                             scope.launch {
                                 val log = LogExport.recent()
-                                clipboard.setPrimaryClip(ClipData.newPlainText("NepTune log", log))
+                                clipboard.setPrimaryClip(ClipData.newPlainText("OpenMusic log", log))
                                 com.opentune.data.Pills.done("Log copied", context)
                             }
                         }

@@ -184,7 +184,7 @@ private class ChromePillTrack {
 
 /**
  * Down the left, full height, on a translucent panel (Windows' Mica where it's on, else the
- * cover-tinted backdrop through a frosted tint): NepTune's mark, the search field (what's typed
+ * cover-tinted backdrop through a frosted tint): OpenMusic's mark, the search field (what's typed
  * there drives the Search page), then Home, Explore, Library and Search; under "Your music",
  * History, Liked songs, your playlists' page and Listen together; under "Playlists", every
  * playlist in a list that scrolls on its own. Settings is pinned at the foot beside the button
@@ -256,7 +256,7 @@ internal fun Sidebar(
                 } else {
                     Box(Modifier.fillMaxWidth().height(12.dp).windowDrag())
                 }
-                // NepTune's mark and name, which go Home; folded, the mark alone in the middle of the rail.
+                // OpenMusic's mark and name, which go Home; folded, the mark alone in the middle of the rail.
                 ChromeWordmark(folded, fold, names) { onPick(Tab.HOME) }
                 ChromeSearchField(
                     query, onQuery, onSearch, folded, fold, names, field,
@@ -350,7 +350,7 @@ private fun ChromeGroupLabel(label: String, names: Float, fold: Float, modifier:
     }
 }
 
-/** NepTune's mark and name at the top of the sidebar; it goes Home. Folded, the mark alone, centred in the rail. */
+/** OpenMusic's mark and name at the top of the sidebar; it goes Home. Folded, the mark alone, centred in the rail. */
 @Composable
 private fun ChromeWordmark(folded: Boolean, fold: Float, names: Float, onHome: () -> Unit) {
     val hover = remember { MutableInteractionSource() }
@@ -359,7 +359,7 @@ private fun ChromeWordmark(folded: Boolean, fold: Float, names: Float, onHome: (
         Row(
             Modifier.height(36.dp).pressGive(hover).clip(shape).hoverable(hover)
                 .clickable(interactionSource = hover, indication = FocusRing(shape), role = Role.Button, onClick = onHome)
-                .semantics { contentDescription = "NepTune, Home" }
+                .semantics { contentDescription = "OpenMusic, Home" }
                 .padding(start = lerp(8.dp, 9.dp, fold), end = if (folded) 9.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -367,7 +367,7 @@ private fun ChromeWordmark(folded: Boolean, fold: Float, names: Float, onHome: (
                 LogoMark(16.dp, inkOn(railAccent()))
             }
             if (!folded) Text(
-                "NepTune", maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurface,
+                "OpenMusic", maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurface,
                 style = Type.title3,
                 modifier = Modifier.padding(start = 9.dp).graphicsLayer { alpha = names },
             )

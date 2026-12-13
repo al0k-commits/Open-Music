@@ -1,0 +1,22 @@
+{
+  "sources": [
+    {
+      "id": "archive",
+      "name": "OpenMusic Archive",
+      "url": "https://addon-opentune.rethinknow.in/archive/manifest.json",
+      "enabled": true
+    },
+    {
+      "id": "musopen",
+      "name": "OpenMusic Musopen Classical",
+      "url": "https://addon-opentune.rethinknow.in/musopen/manifest.json",
+      "enabled": true
+    },
+    {
+      "id": "netease",
+      "name": "OpenMusic NetEase",
+      "url": "https://opentune-lossless-addon.create-a-new-site-with-sites.workers.dev/netease/manifest.json",
+      "enabled": true
+    }
+  ]
+}

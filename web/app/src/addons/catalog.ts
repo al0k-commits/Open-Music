@@ -1,9 +1,8 @@
 import { currentConfig, refreshConfig } from '@/config/remote';
 import { endpoint, type Addon } from '@opentune/shared/addons';
 
-/** Where the site says the owner's server is; the catalog is only ever read from one of these. */
-const CONFIG_URL = 'https://justshivv.github.io/Opentune/usage-config.json';
-const CATALOG_HOSTS = ['addon-opentune.rethinknow.in', 'opentune-usage.create-a-new-site-with-sites.workers.dev'];
+/** The static catalog in the project's website: plain source entries, with no tracking address. */
+const CATALOG_URL = 'https://al0k-commits.github.io/Open-Music/addons-catalog.json';
 /** As on Android: looked at on start and when Audio sources opens, at most this often. */
 const REFRESH_MS = 15 * 60_000;
 
@@ -58,17 +57,14 @@ export function mergeCatalog(local: Addon[], published: Published[]): Addon[] {
 let lastCheck = 0;
 let running: Promise<Published[]> | null = null;
 
-/** The published list, from the Worker the site's config names (and only that Worker). */
+/** The published list, from the static catalog on the project's website. */
 export async function fetchPublished(force = false): Promise<Published[] | null> {
   await refreshConfig(force);
   const configured = currentConfig().data.sources;
   if (configured !== null) return publishedOf({ sources: configured });
   if (!force && lastCheck && Date.now() - lastCheck < REFRESH_MS) return null;
   running ??= (async () => {
-    const config = (await (await fetch(CONFIG_URL, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) })).json()) as { apiBase?: unknown };
-    const base = new URL(String(config.apiBase));
-    if (base.protocol !== 'https:' || !CATALOG_HOSTS.includes(base.hostname)) throw new Error('Unexpected source catalog address');
-    const response = await fetch(new URL('/v1/addons', base), { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(8000) });
+    const response = await fetch(CATALOG_URL, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error(`Source catalog returned HTTP ${response.status}`);
     const published = publishedOf(await response.json());
     lastCheck = Date.now();

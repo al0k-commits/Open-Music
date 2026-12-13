@@ -43,19 +43,19 @@ class ReplayShareTest {
 
     @Test fun fileNameNamesThePeriodThePageAndTheMoment() {
         val at = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 29, 20, 15, 2) }.timeInMillis
-        assertEquals("NepTune-Replay-2026-top-album-20261129-201502.png", replayFileName(ReplayRange.YEAR, "top-album", at))
-        assertEquals("NepTune-Replay-2026-11-summary-20261129-201502.png", replayFileName(ReplayRange.MONTH, "summary", at))
-        assertEquals("NepTune-Replay-2026-W48-minutes-20261129-201502.png", replayFileName(ReplayRange.WEEK, "minutes", at))
-        assertEquals("NepTune-Replay-All-time-intro-20261129-201502.png", replayFileName(ReplayRange.ALL, "intro", at))
+        assertEquals("OpenMusic-Replay-2026-top-album-20261129-201502.png", replayFileName(ReplayRange.YEAR, "top-album", at))
+        assertEquals("OpenMusic-Replay-2026-11-summary-20261129-201502.png", replayFileName(ReplayRange.MONTH, "summary", at))
+        assertEquals("OpenMusic-Replay-2026-W48-minutes-20261129-201502.png", replayFileName(ReplayRange.WEEK, "minutes", at))
+        assertEquals("OpenMusic-Replay-All-time-intro-20261129-201502.png", replayFileName(ReplayRange.ALL, "intro", at))
         // Only characters every gallery and file system takes.
         assertTrue(Regex("[A-Za-z0-9.-]+").matches(replayFileName(ReplayRange.MONTH, "top-song", at)))
     }
 
-    @Test fun fromAndroid10ThePictureGoesToPicturesNepTuneWithNoPermission() {
-        val values = ShareCard.pictureValues("NepTune-Replay-2026-summary-20261129-201502.png", 29)
-        assertEquals("NepTune-Replay-2026-summary-20261129-201502.png", values.getAsString(MediaStore.Images.Media.DISPLAY_NAME))
+    @Test fun fromAndroid10ThePictureGoesToPicturesOpenMusicWithNoPermission() {
+        val values = ShareCard.pictureValues("OpenMusic-Replay-2026-summary-20261129-201502.png", 29)
+        assertEquals("OpenMusic-Replay-2026-summary-20261129-201502.png", values.getAsString(MediaStore.Images.Media.DISPLAY_NAME))
         assertEquals("image/png", values.getAsString(MediaStore.Images.Media.MIME_TYPE))
-        assertEquals("Pictures/NepTune", values.getAsString(MediaStore.Images.Media.RELATIVE_PATH))
+        assertEquals("Pictures/OpenMusic", values.getAsString(MediaStore.Images.Media.RELATIVE_PATH))
         assertEquals(1, values.getAsInteger(MediaStore.Images.Media.IS_PENDING))
         assertFalse(ShareCard.saveNeedsPermission)
     }
@@ -69,11 +69,11 @@ class ReplayShareTest {
         val media = Robolectric.setupContentProvider(FakeMedia::class.java, MediaStore.AUTHORITY)
         media.file = File.createTempFile("saved", ".png")
         val bitmap = Bitmap.createBitmap(108, 192, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3B2F94.toInt()) }
-        val uri = runBlocking { ShareCard.saveImage(ApplicationProvider.getApplicationContext(), bitmap, "NepTune-Replay-2026-top-album-20261129-201502.png") }
+        val uri = runBlocking { ShareCard.saveImage(ApplicationProvider.getApplicationContext(), bitmap, "OpenMusic-Replay-2026-top-album-20261129-201502.png") }
         assertEquals("content", uri.scheme)
         assertEquals(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), media.insertedInto)
         val inserted = media.inserted.single()
-        assertEquals("Pictures/NepTune", inserted.getAsString(MediaStore.Images.Media.RELATIVE_PATH))
+        assertEquals("Pictures/OpenMusic", inserted.getAsString(MediaStore.Images.Media.RELATIVE_PATH))
         assertEquals(1, inserted.getAsInteger(MediaStore.Images.Media.IS_PENDING))
         // Once written, no longer pending.
         assertEquals(0, media.updated.single().getAsInteger(MediaStore.Images.Media.IS_PENDING))

@@ -12,9 +12,8 @@ import org.json.JSONObject
  * off stops being asked within a day on every phone.
  */
 object CommunityAddons {
-    private const val CONFIG = "https://justshivv.github.io/Opentune/usage-config.json"
-    /** The owner's server, and the Cloudflare Worker it took over from. */
-    private val CATALOG_HOSTS = setOf("addon-opentune.rethinknow.in", "opentune-usage.create-a-new-site-with-sites.workers.dev")
+    /** The static catalog in the project's website: plain source entries, no usage or tracking address. */
+    private const val CATALOG = "https://al0k-commits.github.io/Open-Music/addons-catalog.json"
     private val mutex = Mutex()
     private var lastCheck = 0L
     private const val EVERY_MS = 10 * 60_000L
@@ -28,10 +27,7 @@ object CommunityAddons {
                 val document = if (managed != null) JSONObject().put("sources", org.json.JSONArray().apply {
                     managed.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("url", it.url).put("enabled", it.enabled)) }
                 }) else {
-                    val config = JSONObject(AddonHttp.bytes(CONFIG, 8192, false).toString(Charsets.UTF_8))
-                    val base = AddonProtocol.url(config.getString("apiBase"))
-                    require(base.host in CATALOG_HOSTS)
-                    JSONObject(AddonHttp.bytes(base.newBuilder().encodedPath("/v1/addons").build().toString(), 65536, false).toString(Charsets.UTF_8))
+                    JSONObject(AddonHttp.bytes(CATALOG, 65536, false).toString(Charsets.UTF_8))
                 }
                 val sources = document.getJSONArray("sources")
                 require(sources.length() <= 20)

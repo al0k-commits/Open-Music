@@ -193,7 +193,7 @@ fun Pair(onDone: () -> Unit) {
                             contentAlignment = Alignment.Center,
                         ) { QrCode(code, Modifier.fillMaxSize()) }
                     }
-                    item { Message("Scan with NepTune on your phone: Settings, Devices, Add a device, or your camera.") }
+                    item { Message("Scan with OpenMusic on your phone: Settings, Devices, Add a device, or your camera.") }
                 }
                 failed -> {
                     item { Message(status) }
@@ -249,7 +249,7 @@ fun AccountAsk() {
     Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Find your devices through YouTube?", style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
         Text(
-            "NepTune keeps a private playlist in your YouTube account that holds a key, so your devices find each other.",
+            "OpenMusic keeps a private playlist in your YouTube account that holds a key, so your devices find each other.",
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

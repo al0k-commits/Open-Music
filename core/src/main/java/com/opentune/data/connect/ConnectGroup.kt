@@ -38,7 +38,7 @@ class ConnectGroup(val secret: ByteArray) {
 
     companion object {
         const val SIZE = 32
-        const val WEB_PLAYER = "https://justshivv.github.io/Opentune/player/"
+        const val WEB_PLAYER = "https://al0k-commits.github.io/Open-Music/"
         private val random = SecureRandom()
         private val ENCODED = Regex("[A-Za-z0-9_-]{43}")
         private val WEB_SECRET = Regex("[?&#](?:join|connect)=([A-Za-z0-9_-]{43})")

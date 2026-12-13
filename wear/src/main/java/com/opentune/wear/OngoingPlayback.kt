@@ -38,7 +38,7 @@ class OngoingPlayback(private val context: Context) : MediaNotification.Provider
             OngoingActivity.Builder(context, made.notificationId, builder)
                 .setStaticIcon(R.drawable.ic_launcher_monochrome)
                 .setTouchIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-                .setStatus(Status.Builder().addTemplate(title.ifBlank { "NepTune" }).build())
+                .setStatus(Status.Builder().addTemplate(title.ifBlank { "OpenMusic" }).build())
                 .build()
                 .apply(context)
             MediaNotification(made.notificationId, builder.build())

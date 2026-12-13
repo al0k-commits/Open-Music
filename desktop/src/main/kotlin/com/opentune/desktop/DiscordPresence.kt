@@ -217,8 +217,9 @@ object DiscordPresence {
             if (card.listenButton && isYouTubeId(song.videoId)) {
                 buttons.put(JSONObject().put("label", button(card.listenLabel, "Listen on YouTube Music")).put("url", "https://music.youtube.com/watch?v=${song.videoId}"))
             }
-            if (card.openTuneButton) {
-                buttons.put(JSONObject().put("label", button(card.openTuneLabel, "Visit NepTune")).put("url", com.opentune.data.config.RemoteConfig.current.tv))
+            val tv = com.opentune.data.config.RemoteConfig.current.tv
+            if (card.openTuneButton && tv.isNotBlank()) {
+                buttons.put(JSONObject().put("label", button(card.openTuneLabel, "Visit OpenMusic")).put("url", tv))
             }
             if (buttons.length() > 0) put("buttons", buttons)
         }

@@ -61,7 +61,7 @@ object PairingLinks {
             return true
         }
         val own = uri.scheme == "opentune" && uri.host == "pair"
-        val site = uri.scheme == "https" && uri.host == "justshivv.github.io" && uri.path == "/Opentune/pair/"
+        val site = uri.scheme == "https" && uri.host == "al0k-commits.github.io" && uri.path == "/Open-Music/pair/"
         if (!own && !site) return false
         // Opened again from Recents, Android hands back the link the app was first opened
         // with: a code already dealt with (or run out), not a new scan.
@@ -160,7 +160,7 @@ private suspend fun pairTrackpad(context: android.content.Context, link: String)
 /** What the phone says when it couldn't sign a device in, in plain words for each reason. */
 internal fun sendProblem(e: Throwable, status: LanNetworks.Status?, host: String): String {
     val reason = (e as? PairingSender.Failed)?.reason
-    val isolation = "If NepTune still shows the code there, your router may be keeping devices on Wi-Fi apart (AP or client isolation, common on guest networks). Turn that off, or turn on this phone's hotspot, connect the device to it and make a new code."
+    val isolation = "If OpenMusic still shows the code there, your router may be keeping devices on Wi-Fi apart (AP or client isolation, common on guest networks). Turn that off, or turn on this phone's hotspot, connect the device to it and make a new code."
     return when (reason) {
         PairingSender.Failed.Reason.EXPIRED -> "This code has run out. Make a new one on the TV and scan it again."
         PairingSender.Failed.Reason.EXPIRED_THERE -> "The TV says this code has run out. Make a new one on the TV and scan it again."
@@ -351,11 +351,11 @@ internal fun ConfirmWebShare(
                     SheetButton("Done", onClick = sheet::cancel, tone = SheetTone.Primary, closes = true)
                 }
                 else -> {
-                    Text("Share this phone's sign-ins with the NepTune web player? Approve only if you just scanned the code in your own browser.")
+                    Text("Share this phone's sign-ins with the OpenMusic web player? Approve only if you just scanned the code in your own browser.")
                     if (choices.offered) Column { ShareChoiceRows(choices, enabled = !sending) }
                     else Text("This phone isn't signed in to anything the web player asked for. Sign in to Discord on this phone first.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        "Sealed so that only the NepTune extension in that browser can open it. The web page and the relays that carry it see none of it.",
+                        "Sealed so that only the OpenMusic extension in that browser can open it. The web page and the relays that carry it see none of it.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -124,11 +124,11 @@ class NowPlayingTile : TileService() {
 /** What the tile and the complication say about [Shown]; plain so tests can reach it. */
 data class TileText(val title: String, val line: String, val playing: Boolean, val controls: Boolean) {
     companion object {
-        fun of(shown: Shown?): TileText = if (shown == null) TileText("Nothing playing", "Tap to open NepTune", playing = false, controls = false)
+        fun of(shown: Shown?): TileText = if (shown == null) TileText("Nothing playing", "Tap to open OpenMusic", playing = false, controls = false)
         else TileText(shown.song.title, shown.on?.let { "On $it" } ?: shown.song.artist, shown.playing, controls = true)
 
         /** The complication's short text: the song's title, or the app's name with nothing playing. */
-        fun short(shown: Shown?): String = shown?.song?.title ?: "NepTune"
+        fun short(shown: Shown?): String = shown?.song?.title ?: "OpenMusic"
 
         /** The complication's long text: "Title · Artist". */
         fun long(shown: Shown?): String = shown?.let { listOf(it.song.title, it.song.artist).filter(String::isNotBlank).joinToString(" · ") } ?: "Nothing playing"

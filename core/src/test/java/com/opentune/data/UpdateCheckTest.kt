@@ -45,8 +45,8 @@ class UpdateCheckTest {
         assertEquals("0.5.0", Updater.versionOf("OpenTune-v0.5.0-arm64-v8a.apk"))
         assertEquals("0.4.10", Updater.versionOf("OpenTune-v0.4.10-universal.apk"))
         assertEquals("1.2", Updater.versionOf("OpenTune-v1.2-x86_64.apk"))
-        assertEquals("1.2.0", Updater.versionOf("NepTune-v1.2.0-arm64-v8a.apk"))
-        assertNull(Updater.versionOf("NepTune-TV-v1.2.0.apk"))
+        assertEquals("1.2.0", Updater.versionOf("OpenMusic-v1.2.0-arm64-v8a.apk"))
+        assertNull(Updater.versionOf("OpenMusic-TV-v1.2.0.apk"))
         assertNull(Updater.versionOf("OpenTune-v0.5.0-arm64-v8a.apk.part"))
         assertNull(Updater.versionOf("notes.txt"))
     }
