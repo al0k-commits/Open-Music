@@ -3,12 +3,10 @@ package com.opentune.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.opentune.data.library.CloudSync
-import com.opentune.ui.components.FloatingDialog
 import com.opentune.ui.theme.Text
 import kotlinx.coroutines.launch
 
@@ -40,138 +37,139 @@ internal fun CloudSyncDialog(onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var statusNote by remember { mutableStateOf<String?>(null) }
 
-    FloatingDialog(onDismiss = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("Cloud Sync (Supabase)", style = MaterialTheme.typography.titleLarge)
-            Text(
-                when {
-                    state.signedIn && state.realtimeConnected -> "Connected · Live sync active (${state.email ?: "signed in"})"
-                    state.signedIn -> "Signed in as ${state.email ?: "account"}"
-                    state.configured -> "Configured · Sign in to sync playlists and liked songs"
-                    else -> "Enter your Supabase project URL and Anon Key to sync across Windows, Android, and iOS."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            OutlinedTextField(
-                value = url,
-                onValueChange = { url = it },
-                label = { Text("SUPABASE_URL") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = anonKey,
-                onValueChange = { anonKey = it },
-                label = { Text("SUPABASE_ANON_KEY") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedButton(
-                onClick = {
-                    CloudSync.configure(url, anonKey)
-                    statusNote = "Saved Supabase configuration"
-                },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Cloud Sync (Supabase)") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Save Supabase Config")
-            }
+                Text(
+                    when {
+                        state.signedIn && state.realtimeConnected -> "Connected · Live sync active (${state.email ?: "signed in"})"
+                        state.signedIn -> "Signed in as ${state.email ?: "account"}"
+                        state.configured -> "Configured · Sign in to sync playlists and liked songs"
+                        else -> "Enter your Supabase project URL and Anon Key to sync across Windows, Android, and iOS."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
-            if (state.signedIn) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { CloudSync.syncNow() },
-                        enabled = !state.syncing,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(if (state.syncing) "Syncing…" else "Sync Now")
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            CloudSync.signOut()
-                            statusNote = "Signed out"
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Sign Out")
-                    }
-                }
-            } else {
                 OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email") },
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("SUPABASE_URL") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
+                    value = anonKey,
+                    onValueChange = { anonKey = it },
+                    label = { Text("SUPABASE_ANON_KEY") },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = {
-                            busy = true
-                            statusNote = null
-                            CloudSync.configure(url, anonKey)
-                            scope.launch {
-                                val res = CloudSync.signIn(email, password)
-                                busy = false
-                                statusNote = res.fold(
-                                    onSuccess = { "Signed in and synced" },
-                                    onFailure = { it.message ?: "Sign-in failed" },
-                                )
-                            }
-                        },
-                        enabled = !busy && email.isNotBlank() && password.isNotBlank(),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Sign In")
+                OutlinedButton(
+                    onClick = {
+                        CloudSync.configure(url, anonKey)
+                        statusNote = "Saved Supabase configuration"
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Save Supabase Config")
+                }
+
+                if (state.signedIn) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { CloudSync.syncNow() },
+                            enabled = !state.syncing,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(if (state.syncing) "Syncing…" else "Sync Now")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                CloudSync.signOut()
+                                statusNote = "Signed out"
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Sign Out")
+                        }
                     }
-                    OutlinedButton(
-                        onClick = {
-                            busy = true
-                            statusNote = null
-                            CloudSync.configure(url, anonKey)
-                            scope.launch {
-                                val res = CloudSync.signUp(email, password)
-                                busy = false
-                                statusNote = res.fold(
-                                    onSuccess = { signedInNow ->
-                                        if (signedInNow) "Account created and synced"
-                                        else "Check your email to confirm, then sign in"
-                                    },
-                                    onFailure = { it.message ?: "Sign-up failed" },
-                                )
-                            }
-                        },
-                        enabled = !busy && email.isNotBlank() && password.isNotBlank(),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Sign Up")
+                } else {
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                busy = true
+                                statusNote = null
+                                CloudSync.configure(url, anonKey)
+                                scope.launch {
+                                    val res = CloudSync.signIn(email, password)
+                                    busy = false
+                                    statusNote = res.fold(
+                                        onSuccess = { "Signed in and synced" },
+                                        onFailure = { it.message ?: "Sign-in failed" },
+                                    )
+                                }
+                            },
+                            enabled = !busy && email.isNotBlank() && password.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Sign In")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                busy = true
+                                statusNote = null
+                                CloudSync.configure(url, anonKey)
+                                scope.launch {
+                                    val res = CloudSync.signUp(email, password)
+                                    busy = false
+                                    statusNote = res.fold(
+                                        onSuccess = { signedInNow ->
+                                            if (signedInNow) "Account created and synced"
+                                            else "Check your email to confirm, then sign in"
+                                        },
+                                        onFailure = { it.message ?: "Sign-up failed" },
+                                    )
+                                }
+                            },
+                            enabled = !busy && email.isNotBlank() && password.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Sign Up")
+                        }
                     }
                 }
-            }
 
-            (statusNote ?: state.error)?.let { msg ->
-                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                (statusNote ?: state.error)?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
             }
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onDismiss) { Text("Close") }
-            }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
 }

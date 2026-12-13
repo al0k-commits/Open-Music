@@ -43,12 +43,12 @@ import okhttp3.Request
  * such limit, and the APK's address is built from the release's file names.
  */
 object UpdateCheck {
-    // Disconnected from upstream justshivv/Opentune; leave blank until own releases repo is set.
-    private const val RELEASES_REPO = ""
-    private val LATEST get() = if (RELEASES_REPO.isBlank()) "" else "https://api.github.com/repos/$RELEASES_REPO/releases/latest"
-    private val LATEST_PAGE get() = if (RELEASES_REPO.isBlank()) "" else "https://github.com/$RELEASES_REPO/releases/latest"
-    private val DOWNLOADS get() = if (RELEASES_REPO.isBlank()) "" else "https://github.com/$RELEASES_REPO/releases/download"
-    val RELEASES_PAGE get() = if (RELEASES_REPO.isBlank()) "" else "https://github.com/$RELEASES_REPO/releases"
+    // Pointed at our own repository (auto-update checks stay off by default in AppSettings).
+    private const val RELEASES_REPO = "al0k-commits/Open-Music"
+    private const val LATEST = "https://api.github.com/repos/$RELEASES_REPO/releases/latest"
+    private const val LATEST_PAGE = "https://github.com/$RELEASES_REPO/releases/latest"
+    private const val DOWNLOADS = "https://github.com/$RELEASES_REPO/releases/download"
+    const val RELEASES_PAGE = "https://github.com/$RELEASES_REPO/releases"
     /** How often the automatic check goes online, at most. */
     private const val AUTO_EVERY_MS = 6L * 60 * 60 * 1000
     /**
@@ -158,7 +158,7 @@ object UpdateCheck {
     internal fun fromPage(finalUrl: String, abis: List<String>): Release? {
         val version = TAG_IN_URL.find(finalUrl.substringBefore('?'))?.groupValues?.get(1) ?: return null
         val abi = abis.firstOrNull { it in BUILT_FOR } ?: "universal"
-        val name = "NepTune-v$version-$abi.apk"
+        val name = "OpenMusic-v$version-$abi.apk"
         return Release(
             version = version,
             page = "$RELEASES_PAGE/tag/v$version",

@@ -101,6 +101,10 @@ android {
         unitTests.isReturnDefaultValues = true
         // Robolectric tests (the media library) read the merged manifest and resources.
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            it.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
+        }
     }
 }
 

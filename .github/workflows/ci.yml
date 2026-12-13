@@ -29,10 +29,20 @@ jobs:
         with:
           packages: platform-tools platforms;android-37.0 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1
       - uses: gradle/actions/setup-gradle@v4
+      - name: Cache Robolectric Maven artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.robolectric
+          key: robolectric-m2-${{ runner.os }}-${{ hashFiles('**/build.gradle.kts') }}
+          restore-keys: |
+            robolectric-m2-${{ runner.os }}-
+      - name: Ensure gradlew is executable
+        run: chmod +x gradlew
       - name: Library, Automix, add-on and Telegram regression tests
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :core:testDebugUnitTest \
+        run: >-
+          ./gradlew --no-daemon :core:testDebugUnitTest
           --tests '*LikedMergeTest'
           --tests '*SmartDownloadsTest'
           --tests '*UnmeteredNetworkTest'
@@ -217,7 +227,15 @@ jobs:
           packages: platform-tools platforms;android-37.0 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1
 
       - uses: gradle/actions/setup-gradle@v4
-
+      - name: Cache Robolectric Maven artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.robolectric
+          key: robolectric-m2-${{ runner.os }}-${{ hashFiles('**/build.gradle.kts') }}
+          restore-keys: |
+            robolectric-m2-${{ runner.os }}-
       - name: Build, unit tests and lint
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
