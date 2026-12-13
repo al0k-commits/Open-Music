@@ -214,13 +214,9 @@ jobs:
         # From main this also creates the tag, on the commit that was built.
         run: |
           set -euo pipefail
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
-          elif [ -f "docs/releases/${TAG#v}.md" ]; then
-            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "OpenMusic $TAG" --notes-file "docs/releases/${TAG#v}.md" || gh release upload "$TAG" dist/* --clobber
-          else
-            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "OpenMusic $TAG" --generate-notes || gh release upload "$TAG" dist/* --clobber
-          fi
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "OpenMusic $TAG" --generate-notes || true
+          gh release view "$TAG" >/dev/null 2>&1
+          gh release upload "$TAG" dist/* --clobber
 
       - name: Remove signing material
         if: always()

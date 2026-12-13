@@ -1,0 +1,6 @@
+OpenMusic 1.0.0
+
+- Primary OpenMusic Account powered by Supabase Auth (profile, playlists, liked songs, settings, and listening history synced in real time across Android, Desktop, and iOS)
+- Import Spotify playlists by public link or CSV as permanent, editable, synced playlists
+- Per-playlist "Keep downloaded" auto-downloads across Android, Desktop, and iOS
+- Rebranded OpenMusic identity, icons, and web player at GitHub Pages

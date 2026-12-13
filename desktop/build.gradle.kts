@@ -395,7 +395,7 @@ compose.desktop {
             // OpenTune's, so installs over an OpenTune one upgrade it and keep its settings.
             packageName = "OpenMusic"
             // Installers need MAJOR.MINOR.BUILD with MAJOR above 0; the app's own version shows inside.
-            packageVersion = "1.0.$appVersionCode"
+            packageVersion = "1.0.0"
             description = "A music player for YouTube Music"
             vendor = "OpenMusic"
             // What jlink's scan suggests, plus scripting for Rhino, java.sql for the library, EC ciphers for HTTPS,
