@@ -401,7 +401,7 @@ object CloudSync {
             layout = theme.playerBackground.name,
             audioQuality = pb.wifiQuality.name,
             lyricsSourceOrder = lyrics.sources.map { it.source.name },
-            lyricsSynced = lyrics.lyricsPreview,
+            lyricsSynced = lyrics.preferWordSynced,
             updatedAtMs = System.currentTimeMillis(),
         )
     }
@@ -426,7 +426,7 @@ object CloudSync {
             AppSettings.updatePlayback { it.copy(wifiQuality = quality) }
         }
         if (payload.lyricsSynced != null) {
-            AppSettings.updateLyrics { it.copy(lyricsPreview = payload.lyricsSynced) }
+            AppSettings.updateLyrics { it.copy(preferWordSynced = payload.lyricsSynced) }
         }
     }
 

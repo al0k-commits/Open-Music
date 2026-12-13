@@ -342,7 +342,7 @@ object DesktopCloudSync {
             layout = theme.playerBackground.name,
             audioQuality = pb.wifiQuality.name,
             lyricsSourceOrder = lyrics.sources.map { it.source.name },
-            lyricsSynced = lyrics.lyricsPreview,
+            lyricsSynced = lyrics.preferWordSynced,
             updatedAtMs = System.currentTimeMillis(),
         )
     }
@@ -357,7 +357,7 @@ object DesktopCloudSync {
         if (bg != null) AppSettings.updateTheme { it.copy(playerBackground = bg) }
         val quality = payload.audioQuality?.let { q -> AudioQuality.entries.firstOrNull { it.name.equals(q, ignoreCase = true) } }
         if (quality != null) AppSettings.updatePlayback { it.copy(wifiQuality = quality) }
-        if (payload.lyricsSynced != null) AppSettings.updateLyrics { it.copy(lyricsPreview = payload.lyricsSynced) }
+        if (payload.lyricsSynced != null) AppSettings.updateLyrics { it.copy(preferWordSynced = payload.lyricsSynced) }
     }
 
     private fun readMeta(key: String): String? {
