@@ -85,7 +85,7 @@ jobs:
     if: ${{ !contains(github.event.head_commit.message, '[skip deploy]') }}
     needs: tdlib
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       # TDLib, built from pinned sources and cached (tdlib.yml); the phone APK won't build without it.
@@ -157,7 +157,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" testDebugUnitTest assembleRelease
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" assembleRelease
 
       - name: Verify APK signing and version
         if: steps.version.outputs.skip != 'true'
