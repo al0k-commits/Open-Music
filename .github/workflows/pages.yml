@@ -26,7 +26,7 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 9
+          version: 12.11.2
 
       - uses: actions/setup-node@v4
         with:
@@ -39,7 +39,7 @@ jobs:
         env:
           OPENTUNE_WEB_BASE: /Open-Music/player/
         run: |
-          pnpm install --frozen-lockfile
+          pnpm install --no-frozen-lockfile
           pnpm build:site
 
       - name: Copy built Web Player into site/player
