@@ -55,7 +55,7 @@ internal enum class AppIcon(
     Gold("Gold", R.mipmap.ic_launcher_gold),
     Neon("Neon", R.mipmap.ic_launcher_neon);
 
-    fun component(context: Context) = ComponentName(context, "${context.packageName}.icon.$name")
+    fun component(context: Context) = ComponentName(context.packageName, "com.opentune.icon.$name")
     companion object {
         fun selected(context: Context): AppIcon = entries.firstOrNull {
             context.packageManager.getComponentEnabledSetting(it.component(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -69,7 +69,7 @@ internal enum class AppIcon(
  */
 internal val RETIRED_ICONS = listOf("Kitty", "Chef", "Ember", "Sleepy", "Bunny", "Skull")
 
-private fun retiredComponent(context: Context, name: String) = ComponentName(context, "${context.packageName}.icon.$name")
+private fun retiredComponent(context: Context, name: String) = ComponentName(context.packageName, "com.opentune.icon.$name")
 
 /** At start: a phone still on a retired icon moves to Classic. */
 internal fun retireAppIcons(context: Context) {

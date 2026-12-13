@@ -27,6 +27,7 @@ import org.junit.Before
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onFirst
@@ -107,18 +108,18 @@ class PlaylistToolsScreenshotTest {
         val spotify = LibraryStore.playlists.value.first { it.spotifyId != null }
         shoot("playlist/spotify") { LocalPlaylistScreen(spotify.id, PaddingValues(), SongActions(null, false, { _, _, _, _ -> }, {}, {}), onBack = {}) }
         compose.onNodeWithText("Spotify · ", substring = true).assertExists()
-        compose.onNodeWithText("Search this list").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Add songs").assertDoesNotExist()
+        compose.onAllNodesWithContentDescription("Add songs").onFirst().assertExists()
         compose.onNodeWithContentDescription("More").performClick()
-        compose.onNodeWithText("Add songs").assertDoesNotExist()
+        compose.onNodeWithText("Keep downloaded: Off").assertExists()
+        compose.onAllNodesWithText("Add songs").onFirst().assertExists()
     }
 
-    @Test fun spotifyPlaylistsAreNotOfferedAsWriteTargets() {
+    @Test fun spotifyPlaylistsAreOfferedAsWriteTargets() {
         LibraryStore.putSpotifyPlaylist("1234567890123456789012", "Spotify collection", songs, "revision", null)
         compose.setContent { OpenTuneTheme(ThemeSettings()) {
             com.opentune.ui.components.AddToPlaylistDialog(songs.last(), onDone = {}, onDismiss = {})
         } }
-        compose.onNodeWithText("Spotify collection").assertDoesNotExist()
+        compose.onNodeWithText("Spotify collection").assertExists()
         compose.onNodeWithText("Late nights").assertExists()
     }
 

@@ -52,7 +52,7 @@ internal val SETTINGS_CATEGORIES = listOf(
         "account", "Account & integrations", "YouTube Music, Spotify, Telegram, scrobbling, Discord and your other devices", AppIcons.Person,
         listOf(
             "YouTube Music" to listOf("YouTube Music account", "Listen as", "Add another account", "Sign out"),
-            "Connected services" to listOf("Spotify account", "Spotify", "Show on Discord", "Last.fm scrobbling", "ListenBrainz", "Music server", "Telegram"),
+            "Connected services" to listOf("Spotify account", "Spotify", "Cloud Sync", "Show on Discord", "Last.fm scrobbling", "ListenBrainz", "Music server", "Telegram"),
             "Import data" to listOf("Amazon Music"),
             "Other devices" to listOf("Your devices", "Link a device"),
             "Links" to listOf("Open YouTube Music links"),
