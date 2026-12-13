@@ -185,48 +185,50 @@ object DesktopCloudSync {
 
     // ---- Sync & Realtime --------------------------------------------------------
 
-    private suspend fun syncInternal() = syncMutex.withLock {
-        val c = client ?: return
-        val raw = session ?: return
-        _state.update { it.copy(syncing = true, error = null) }
-        val s = c.ensureValidSession(raw)
-        if (s != raw) saveSession(s)
+    private suspend fun syncInternal() {
+        syncMutex.withLock {
+            val c = client ?: return@withLock
+            val raw = session ?: return@withLock
+            _state.update { it.copy(syncing = true, error = null) }
+            val s = c.ensureValidSession(raw)
+            if (s != raw) saveSession(s)
 
-        val remote = c.fetchSnapshot(s)
-        Library.mergeCloudSnapshot(remote)
+            val remote = c.fetchSnapshot(s)
+            Library.mergeCloudSnapshot(remote)
 
-        val remotePlaylists = remote.playlists.associateBy { it.id }
-        Library.playlists.value.forEachIndexed { idx, p ->
-            val rp = remotePlaylists[p.id]
-            if (rp == null || p.updatedAt > rp.updatedAt) {
-                c.upsertPlaylist(s, p.toCloud(idx))
-                if (p.songs.isNotEmpty()) c.upsertPlaylistTracks(s, p.toCloudTracks())
+            val remotePlaylists = remote.playlists.associateBy { it.id }
+            Library.playlists.value.forEachIndexed { idx, p ->
+                val rp = remotePlaylists[p.id]
+                if (rp == null || p.updatedAt > rp.updatedAt) {
+                    c.upsertPlaylist(s, p.toCloud(idx))
+                    if (p.songs.isNotEmpty()) c.upsertPlaylistTracks(s, p.toCloudTracks())
+                }
             }
-        }
-        val remoteLiked = remote.likedSongs.associateBy { it.videoId }
-        Library.liked.value.forEach { song ->
-            val rl = remoteLiked[song.videoId]
-            if (rl == null || rl.deleted) {
-                c.upsertLikedSong(
-                    s,
-                    CloudLikedSong(
-                        videoId = song.videoId,
-                        title = song.title,
-                        artist = song.artist,
-                        thumbnailUrl = song.thumbnailUrl,
-                        durationText = song.durationText,
-                        albumName = song.albumName,
-                        likedAt = System.currentTimeMillis(),
-                        updatedAt = System.currentTimeMillis(),
-                        deleted = false,
-                    ),
-                )
+            val remoteLiked = remote.likedSongs.associateBy { it.videoId }
+            Library.liked.value.forEach { song ->
+                val rl = remoteLiked[song.videoId]
+                if (rl == null || rl.deleted) {
+                    c.upsertLikedSong(
+                        s,
+                        CloudLikedSong(
+                            videoId = song.videoId,
+                            title = song.title,
+                            artist = song.artist,
+                            thumbnailUrl = song.thumbnailUrl,
+                            durationText = song.durationText,
+                            albumName = song.albumName,
+                            likedAt = System.currentTimeMillis(),
+                            updatedAt = System.currentTimeMillis(),
+                            deleted = false,
+                        ),
+                    )
+                }
             }
-        }
 
-        Library.playlists.value.forEach { DesktopDownloads.enqueuePlaylist(it) }
-        _state.update { it.copy(syncing = false, lastSyncedAt = System.currentTimeMillis(), error = null) }
-        if (realtime == null) connectRealtime()
+            Library.playlists.value.forEach { DesktopDownloads.enqueuePlaylist(it) }
+            _state.update { it.copy(syncing = false, lastSyncedAt = System.currentTimeMillis(), error = null) }
+            if (realtime == null) connectRealtime()
+        }
     }
 
     private fun connectRealtime() {

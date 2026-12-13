@@ -236,19 +236,36 @@ jobs:
           key: robolectric-m2-${{ runner.os }}-${{ hashFiles('**/build.gradle.kts') }}
           restore-keys: |
             robolectric-m2-${{ runner.os }}-
-      - name: Build, unit tests and lint
+      - name: Build debug APKs
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug testDebugUnitTest :shared:jvmTest lintDebug
+          ./gradlew --no-daemon --no-parallel --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError" \
+            -Dkotlin.daemon.jvmargs="-Xmx1536m" \
+            assembleDebug
+
+      - name: Run unit tests and lint
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          ./gradlew --no-daemon --no-parallel --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError" \
+            -Dkotlin.daemon.jvmargs="-Xmx1536m" \
+            testDebugUnitTest :shared:jvmTest lintDebug
 
       - name: Release build (R8 shrinking)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" --stacktrace assembleRelease
+        run: |
+          ./gradlew --no-daemon --no-parallel --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError" \
+            -Dkotlin.daemon.jvmargs="-Xmx1536m" \
+            --stacktrace assembleRelease
 
       # What the runner had left when a build fails, since packaging can fail without saying why.
       - name: Disk and memory on failure

@@ -106,7 +106,7 @@ internal object DeepLinks {
         Exec="${exec.replace("\"", "\\\"")}" %u
         Terminal=false
         NoDisplay=true
-        MimeType=x-scheme-handler/openmusic;x-scheme-handler/opentune;
+        MimeType=x-scheme-handler/openmusic;
     """.trimIndent() + "\n"
 
     private fun registerLinux(app: String) {

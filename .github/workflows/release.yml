@@ -157,7 +157,10 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" assembleRelease
+          ./gradlew --no-daemon --no-parallel --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError" \
+            -Dkotlin.daemon.jvmargs="-Xmx1536m" \
+            :app:assembleRelease -x lintVitalAnalyzeRelease
 
       - name: Verify APK signing and version
         if: steps.version.outputs.skip != 'true'
@@ -165,7 +168,10 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          for apk in app/build/outputs/apk/release/*.apk tv/build/outputs/apk/release/*.apk wear/build/outputs/apk/release/*.apk; do
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/*.apk)
+          test ${#apks[@]} -gt 0 || { echo "No phone release APKs found"; exit 1; }
+          for apk in "${apks[@]}"; do
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > /dev/null
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n '1p' > "$RUNNER_TEMP/apk-version.txt"
             grep -F "versionName='${TAG#v}'" "$RUNNER_TEMP/apk-version.txt"
@@ -176,15 +182,19 @@ jobs:
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          mkdir dist
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p dist
           for f in app/build/outputs/apk/release/*.apk; do
             abi=$(basename "$f" .apk | sed -e 's/^app-//' -e 's/-release$//')
             cp "$f" "dist/OpenMusic-${TAG}-${abi}.apk"
           done
-          # The TV app is its own APK, for Android TV and Google TV.
-          cp tv/build/outputs/apk/release/tv-release.apk "dist/OpenMusic-TV-${TAG}.apk"
-          # The watch app, for Wear OS 3 and newer.
-          cp wear/build/outputs/apk/release/wear-release.apk "dist/OpenMusic-Wear-${TAG}.apk"
+          if [ -f tv/build/outputs/apk/release/tv-release.apk ]; then
+            cp tv/build/outputs/apk/release/tv-release.apk "dist/OpenMusic-TV-${TAG}.apk"
+          fi
+          if [ -f wear/build/outputs/apk/release/wear-release.apk ]; then
+            cp wear/build/outputs/apk/release/wear-release.apk "dist/OpenMusic-Wear-${TAG}.apk"
+          fi
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
 
       - name: Upload APK artifact

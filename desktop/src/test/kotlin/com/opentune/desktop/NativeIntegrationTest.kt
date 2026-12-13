@@ -30,9 +30,10 @@ class NativeIntegrationTest {
     }
 
     @Test fun theLinuxEntryOpensTheSchemeWithTheAppItRunsFrom() {
-        val entry = DeepLinks.desktopEntry("/opt/opentune/bin/OpenTune")
-        assertTrue(entry.contains("Exec=\"/opt/opentune/bin/OpenTune\" %u"))
-        assertTrue(entry.contains("MimeType=x-scheme-handler/opentune;"))
+        val entry = DeepLinks.desktopEntry("/opt/openmusic/bin/OpenMusic")
+        assertTrue(entry.contains("Name=OpenMusic"))
+        assertTrue(entry.contains("Exec=\"/opt/openmusic/bin/OpenMusic\" %u"))
+        assertTrue(entry.contains("MimeType=x-scheme-handler/openmusic;"))
         assertTrue(entry.contains("NoDisplay=true"))
     }
 
