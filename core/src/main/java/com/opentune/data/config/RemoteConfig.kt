@@ -27,7 +27,7 @@ data class AppConfig(
     val banners: List<RemoteBanner> = emptyList(), val playlists: List<RemotePlaylist> = emptyList(),
     val sources: List<RemoteSource>? = null,
     val github: String = "https://github.com/al0k-commits/Open-Music", val discord: String = "",
-    val web: String = "", val tv: String = "",
+    val web: String = "https://al0k-commits.github.io/Open-Music/player/", val tv: String = "",
     val timeoutMs: Long = 8000, val retries: Int = 2, val communityPrompts: Boolean = true,
     /** The optional links the dashboard set (website, privacy, donate and social accounts), by key; unset ones are absent. */
     val extra: Map<String, String> = emptyMap(),

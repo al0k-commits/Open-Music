@@ -21,11 +21,10 @@ final class Library: ObservableObject {
     @Published private(set) var cloudConfigured = false
     @Published private(set) var cloudSignedIn = false
     @Published private(set) var cloudEmail: String?
+    @Published private(set) var cloudDisplayName: String?
     @Published private(set) var cloudSyncing = false
     @Published private(set) var cloudRealtimeConnected = false
     @Published private(set) var cloudError: String?
-    @Published private(set) var cloudUrl = ""
-    @Published private(set) var cloudAnonKey = ""
 
     private let store: LibraryStore
     private var downloadTasks: [String: Task<Void, Never>] = [:]
@@ -178,8 +177,7 @@ final class Library: ObservableObject {
         cloudConfigured = cfg != nil
         cloudSignedIn = cloudSession != nil
         cloudEmail = cloudSession?.user.email
-        cloudUrl = cfg?.normalizedUrl ?? ""
-        cloudAnonKey = cfg?.anonKey ?? ""
+        cloudDisplayName = cloudSession?.user.displayName ?? UserDefaults.standard.string(forKey: "cloud.displayName")
     }
 
     func configureCloudSync(url: String, anonKey: String) {
@@ -209,16 +207,24 @@ final class Library: ObservableObject {
         }
     }
 
-    func signUpCloud(email: String, password: String) async -> Result<Bool, Error> {
+    func signUpCloud(email: String, password: String, displayName: String? = nil) async -> Result<Bool, Error> {
         guard let client = cloudClient else {
             let err = SupabaseError(statusCode: 0, message: "Configure SUPABASE_URL and SUPABASE_ANON_KEY first")
             cloudError = err.localizedDescription
             return .failure(err)
         }
+        let cleanName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let cleanName, !cleanName.isEmpty {
+            UserDefaults.standard.set(cleanName, forKey: "cloud.displayName")
+            cloudDisplayName = cleanName
+        }
         do {
-            if let s = try await client.signUp(email: email, password: password) {
+            if let s = try await client.signUp(email: email, password: password, displayName: cleanName) {
                 saveCloudSession(s)
                 cloudError = nil
+                if let name = cleanName ?? s.user.displayName {
+                    try? await client.upsertProfile(auth: authSession(s), displayName: name)
+                }
                 await syncCloudNow()
                 return .success(true)
             } else {
@@ -231,10 +237,13 @@ final class Library: ObservableObject {
         }
     }
 
+    private func authSession(_ s: SupabaseSession) -> SupabaseSession { s }
+
     func signOutCloud() {
         realtimeHandle?.close()
         realtimeHandle = nil
         saveCloudSession(nil)
+        cloudDisplayName = nil
         cloudRealtimeConnected = false
         cloudError = nil
     }
@@ -261,6 +270,46 @@ final class Library: ObservableObject {
             for p in playlists where p.keepDownloaded {
                 downloadAll(p.songs)
             }
+
+            // Sync user_profiles
+            let localName = UserDefaults.standard.string(forKey: "cloud.displayName") ?? auth.user.displayName
+            let remoteName = snapshot.profile?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let rn = remoteName, !rn.isEmpty {
+                UserDefaults.standard.set(rn, forKey: "cloud.displayName")
+                cloudDisplayName = rn
+            } else if let ln = localName, !ln.isEmpty {
+                cloudDisplayName = ln
+                try? await client.upsertProfile(auth: auth, displayName: ln)
+            }
+
+            // Sync user_settings
+            let localSettingsAt = Int64(UserDefaults.standard.double(forKey: "cloud.settingsUpdatedAt"))
+            if let remoteSettings = snapshot.settings?.settingsJson, remoteSettings.updatedAtMs > localSettingsAt {
+                applyRemoteSettings(remoteSettings)
+                UserDefaults.standard.set(Double(remoteSettings.updatedAtMs), forKey: "cloud.settingsUpdatedAt")
+            } else {
+                let payload = buildLocalSettingsPayload()
+                try? await client.upsertSettings(auth: auth, settings: payload)
+                UserDefaults.standard.set(Double(payload.updatedAtMs), forKey: "cloud.settingsUpdatedAt")
+            }
+
+            // Sync play_history (latest 500 plays)
+            let iso = ISO8601DateFormatter()
+            let entries = store.history.prefix(500).map { r in
+                CloudPlayHistoryEntry(
+                    trackId: r.song.videoId,
+                    title: r.song.title,
+                    artist: r.song.artist,
+                    album: r.song.albumName,
+                    thumbnailUrl: r.song.thumbnailUrl,
+                    durationMs: r.listenedMs,
+                    playedAt: iso.string(from: r.playedAt)
+                )
+            }
+            if !entries.isEmpty {
+                try? await client.upsertPlayHistory(auth: auth, entries: entries)
+            }
+
             connectCloudRealtime()
         } catch {
             cloudError = error.localizedDescription
@@ -300,6 +349,42 @@ final class Library: ObservableObject {
             guard let rl = record else { return }
             store.applyCloudLiked(rl)
             refresh()
+        case let .profileChanged(_, record):
+            if let name = record?.displayName, !name.isEmpty {
+                UserDefaults.standard.set(name, forKey: "cloud.displayName")
+                cloudDisplayName = name
+            }
+        case let .settingsChanged(_, record):
+            if let s = record?.settingsJson {
+                applyRemoteSettings(s)
+                UserDefaults.standard.set(Double(s.updatedAtMs), forKey: "cloud.settingsUpdatedAt")
+            }
+        case .historyChanged:
+            break
+        }
+    }
+
+    private func buildLocalSettingsPayload() -> CloudSettingsPayload {
+        let defaults = UserDefaults.standard
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        return CloudSettingsPayload(
+            themeMode: defaults.string(forKey: "appearance.scheme")?.uppercased(),
+            layout: defaults.string(forKey: "player.background")?.uppercased(),
+            lyricsSynced: defaults.object(forKey: "player.lyricsPreview") as? Bool,
+            updatedAtMs: nowMs
+        )
+    }
+
+    private func applyRemoteSettings(_ payload: CloudSettingsPayload) {
+        let defaults = UserDefaults.standard
+        if let mode = payload.themeMode?.lowercased(), ["system", "light", "dark"].contains(mode) {
+            defaults.set(mode, forKey: "appearance.scheme")
+        }
+        if let layout = payload.layout?.lowercased(), ["artwork", "gradient", "amoled"].contains(layout) {
+            defaults.set(layout, forKey: "player.background")
+        }
+        if let lyrics = payload.lyricsSynced {
+            defaults.set(lyrics, forKey: "player.lyricsPreview")
         }
     }
 

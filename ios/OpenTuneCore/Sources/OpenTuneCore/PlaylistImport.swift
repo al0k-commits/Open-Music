@@ -1,4 +1,125 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+public struct ParsedSpotifyPlaylist: Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var coverUrl: String?
+    public var tracks: [ImportTrack]
+    public var totalCount: Int
+
+    public var hasMoreThan100: Bool { totalCount > 100 }
+
+    public init(id: String, name: String, coverUrl: String? = nil, tracks: [ImportTrack], totalCount: Int? = nil) {
+        self.id = id
+        self.name = name
+        self.coverUrl = coverUrl
+        self.tracks = tracks
+        self.totalCount = totalCount ?? tracks.count
+    }
+}
+
+public struct SpotifyImportError: Error, LocalizedError, Sendable {
+    public let message: String
+    public var errorDescription: String? { message }
+    public init(_ message: String) { self.message = message }
+}
+
+/**
+ * Parses public Spotify playlist links (`open.spotify.com/playlist/<id>` or
+ * `spotify:playlist:<id>`) via Spotify's embed `__NEXT_DATA__` JSON with no API key.
+ */
+public enum SpotifyLinkParser {
+    public static func extractPlaylistId(_ input: String) -> String? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let patterns = [
+            #"open\.spotify\.com/(?:intl-[a-z-]+/)?(?:embed/)?playlist/([A-Za-z0-9]+)"#,
+            #"spotify:playlist:([A-Za-z0-9]+)"#,
+        ]
+        for pattern in patterns {
+            if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+               let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+               let range = Range(match.range(at: 1), in: trimmed) {
+                return String(trimmed[range])
+            }
+        }
+        return nil
+    }
+
+    public static func fetchPublicPlaylist(_ linkOrURI: String, session: URLSession = .shared) async throws -> ParsedSpotifyPlaylist {
+        guard let id = extractPlaylistId(linkOrURI),
+              let url = URL(string: "https://open.spotify.com/embed/playlist/\(id)") else {
+            throw SpotifyImportError("Enter a valid Spotify playlist link (open.spotify.com/playlist/… or spotify:playlist:…).")
+        }
+        var req = URLRequest(url: url)
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await session.data(for: req)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(code), let html = String(data: data, encoding: .utf8) else {
+            throw SpotifyImportError("This Spotify playlist is private or unavailable. Export it as a CSV and use CSV Import instead.")
+        }
+        return try parseEmbedHTML(html, playlistId: id)
+    }
+
+    public static func parseEmbedHTML(_ html: String, playlistId: String) throws -> ParsedSpotifyPlaylist {
+        let pattern = #"<script[^>]*id=["']__NEXT_DATA__["'][^>]*>(.*?)</script>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]),
+              let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+              let range = Range(match.range(at: 1), in: html) else {
+            throw SpotifyImportError("This Spotify playlist is private or unavailable. Export it as a CSV and use CSV Import instead.")
+        }
+        let jsonStr = String(html[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let data = jsonStr.data(using: .utf8),
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let props = root["props"] as? [String: Any],
+              let pageProps = props["pageProps"] as? [String: Any],
+              let state = pageProps["state"] as? [String: Any],
+              let innerData = state["data"] as? [String: Any],
+              let entity = innerData["entity"] as? [String: Any] else {
+            throw SpotifyImportError("This Spotify playlist is private or unavailable. Export it as a CSV and use CSV Import instead.")
+        }
+
+        let name = ((entity["name"] as? String) ?? (entity["title"] as? String) ?? "Spotify Playlist")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let totalCount = (entity["totalCount"] as? Int) ?? (entity["length"] as? Int)
+        let coverUrl = (((entity["coverArt"] as? [String: Any])?["sources"] as? [[String: Any]])?.first?["url"] as? String)
+            ?? ((entity["images"] as? [[String: Any]])?.first?["url"] as? String)
+
+        guard let rawTracks = entity["trackList"] as? [[String: Any]] else {
+            throw SpotifyImportError("No tracks found in this Spotify playlist. Export it as a CSV and use CSV Import instead.")
+        }
+
+        let tracks: [ImportTrack] = rawTracks.compactMap { item in
+            let title = ((item["title"] as? String) ?? (item["name"] as? String) ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { return nil }
+            let artists: [String]
+            if let subtitle = item["subtitle"] as? String {
+                artists = subtitle.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            } else if let arr = item["artists"] as? [[String: Any]] {
+                artists = arr.compactMap { ($0["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            } else {
+                artists = []
+            }
+            let durationMs: Int64
+            if let n = item["duration"] as? Int64 { durationMs = n }
+            else if let n = item["duration"] as? Int { durationMs = Int64(n) }
+            else if let n = item["durationMs"] as? Int64 { durationMs = n }
+            else if let n = item["duration_ms"] as? Int64 { durationMs = n }
+            else { durationMs = 0 }
+            return ImportTrack(title: title, artists: artists, durationMs: durationMs)
+        }
+
+        guard !tracks.isEmpty else {
+            throw SpotifyImportError("No playable tracks found in this Spotify playlist. Export it as a CSV and use CSV Import instead.")
+        }
+
+        return ParsedSpotifyPlaylist(id: playlistId, name: name, coverUrl: coverUrl, tracks: tracks, totalCount: totalCount)
+    }
+}
 
 /** A song from another service's playlist, to be found on YouTube Music. */
 public struct ImportTrack: Hashable, Sendable {

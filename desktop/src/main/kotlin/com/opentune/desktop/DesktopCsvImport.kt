@@ -5,6 +5,9 @@ import com.opentune.data.innertube.InnertubeParser
 import com.opentune.data.model.SearchFilter
 import com.opentune.data.model.SearchResult
 import com.opentune.data.model.Song
+import com.opentune.data.sync.OkHttpSupabaseTransport
+import com.opentune.data.sync.SpotifyImportException
+import com.opentune.data.sync.SpotifyLinkParser
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,11 +33,46 @@ object DesktopCsvImport {
         val playlistId: String? = null,
         val finished: Boolean = false,
         val error: String? = null,
+        val note: String? = null,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _progress = MutableStateFlow<Progress?>(null)
     val progress: StateFlow<Progress?> = _progress.asStateFlow()
+
+    fun importSpotifyLink(linkOrUri: String) {
+        if (_progress.value?.finished == false) return
+        _progress.value = Progress("Spotify Playlist", total = 0, note = "Reading Spotify playlist…")
+        scope.launch {
+            try {
+                val parsed = SpotifyLinkParser.fetchPublicPlaylist(linkOrUri, OkHttpSupabaseTransport)
+                val limitNote = if (parsed.hasMoreThan100) {
+                    "Spotify link preview supports up to 100 tracks (${parsed.totalCount} total). Use CSV Import for the full playlist."
+                } else null
+                _progress.value = Progress(parsed.name, total = parsed.tracks.size, note = limitNote)
+                val found = mutableListOf<Song>()
+                parsed.tracks.forEach { t ->
+                    val song = runCatching { matchSong(CsvRow(t.title, t.artist, t.durationMs)) }.getOrNull()
+                    if (song != null) found += song
+                    _progress.update { p ->
+                        p?.copy(done = p.done + 1, matched = p.matched + if (song != null) 1 else 0)
+                    }
+                }
+                if (found.isEmpty()) {
+                    _progress.update { it?.copy(finished = true, error = "No matching songs found on YouTube Music") }
+                    return@launch
+                }
+                val id = Library.createPlaylist(parsed.name, spotifyId = "spotify:playlist:${parsed.id}")
+                found.forEach { Library.addToPlaylist(id, it) }
+                DesktopCloudSync.syncNow()
+                _progress.update { it?.copy(playlistId = id, finished = true) }
+            } catch (e: SpotifyImportException) {
+                _progress.update { it?.copy(finished = true, error = e.message) }
+            } catch (e: Exception) {
+                _progress.update { it?.copy(finished = true, error = e.message ?: "Spotify link import failed") }
+            }
+        }
+    }
 
     fun importCsvFile(file: File, playlistName: String = file.nameWithoutExtension) {
         if (_progress.value?.finished == false) return
@@ -63,6 +101,7 @@ object DesktopCsvImport {
             }
             val id = Library.createPlaylist(playlistName, spotifyId = "csv:${file.nameWithoutExtension}")
             found.forEach { Library.addToPlaylist(id, it) }
+            DesktopCloudSync.syncNow()
             _progress.update { it?.copy(playlistId = id, finished = true) }
         }
     }
@@ -91,7 +130,23 @@ object DesktopCsvImport {
         val query = "${row.title} $firstArtist".trim()
         val parsed = InnertubeParser.parseSearchPage(Innertube.search(query, SearchFilter.SONGS.params)).rows
         val songs = parsed.mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song }
-        return songs.firstOrNull { it.title.equals(row.title, ignoreCase = true) } ?: songs.firstOrNull()
+        if (songs.isEmpty()) return null
+        val exact = songs.filter { it.title.equals(row.title, ignoreCase = true) }.ifEmpty { songs }
+        if (row.durationMs <= 0L) return exact.first()
+        return exact.minByOrNull { s ->
+            val ms = parseDurationMs(s.durationText) ?: return@minByOrNull Long.MAX_VALUE / 2
+            kotlin.math.abs(ms - row.durationMs)
+        } ?: exact.first()
+    }
+
+    private fun parseDurationMs(text: String?): Long? {
+        val parts = text?.trim()?.split(":")?.mapNotNull { it.toLongOrNull() } ?: return null
+        val sec = when (parts.size) {
+            2 -> parts[0] * 60 + parts[1]
+            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+            else -> return null
+        }
+        return sec * 1000L
     }
 
     private fun parseRfc4180(text: String): List<List<String>> {

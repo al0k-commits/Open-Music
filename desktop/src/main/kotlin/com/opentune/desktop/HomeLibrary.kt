@@ -943,6 +943,7 @@ internal fun LibraryShelfPage(shelf: Shelf, onShelf: (Shelf) -> Unit, onPlaylist
 @Composable
 private fun PlaylistsPage(liked: List<Song>, onShelf: (Shelf) -> Unit, onPlaylist: (String) -> Unit, onOpenAny: (Any) -> Unit) {
     var naming by remember { mutableStateOf(false) }
+    var importingLink by remember { mutableStateOf(false) }
     val entries = rememberLibraryPlaylists()
     val cards = rememberPlaylistCards(liked, entries, onNew = { naming = true }, onShelf, onPlaylist, onOpenAny)
     val list = rememberLazyListState()
@@ -951,9 +952,25 @@ private fun PlaylistsPage(liked: List<Song>, onShelf: (Shelf) -> Unit, onPlaylis
         val columns = ((maxWidth - gutter * 2 + 17.dp) / (188.dp + 17.dp)).toInt().coerceAtLeast(2)
         CompositionLocalProvider(LocalGutter provides gutter, LocalPageWidth provides maxWidth) {
             LazyColumn(state = list, contentPadding = PaddingValues(top = LocalPageTop.current + 24.dp, bottom = LocalPageBottom.current)) {
-                item(key = "title") { Text("Playlists", style = PageType.pageTitle, color = PageInk.text, modifier = Modifier.padding(start = gutter, end = gutter, bottom = 20.dp)) }
+                item(key = "title") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = gutter, end = gutter, bottom = 20.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Playlists", style = PageType.pageTitle, color = PageInk.text)
+                        RowAction("Import Spotify link…", onClick = { importingLink = true })
+                    }
+                }
                 cardGrid(cards, columns, key = { "pl:${it.key}" }) { c -> PlaylistCard(c) }
             }
+        }
+    }
+    if (importingLink) {
+        PageNameDialog("Import Spotify playlist", "", "Import", onDismiss = { importingLink = false }) { link ->
+            importingLink = false
+            DesktopCsvImport.importSpotifyLink(link)
+            Notice.show("Importing Spotify playlist…")
         }
     }
     if (naming) {

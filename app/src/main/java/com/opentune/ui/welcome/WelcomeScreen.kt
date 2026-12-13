@@ -186,6 +186,7 @@ fun WelcomeScreen(
     // Artists this welcome followed, so unpicking one after going back unfollows it again.
     val followedHere = rememberSaveable(saver = idSetSaver) { mutableStateListOf() }
     var signingIn by rememberSaveable { mutableStateOf(false) }
+    var showCloudAuth by rememberSaveable { mutableStateOf(false) }
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     // The suggestions start from the charts where the listener is, so approximate location is
     // asked for as the artists come up; whatever the answer, the artists load after it (from the
@@ -261,7 +262,7 @@ fun WelcomeScreen(
             }
             WelcomeStep.ARTISTS -> { follow(); step = WelcomeStep.LOOK }
             WelcomeStep.LOOK -> step = WelcomeStep.SIGN_IN
-            WelcomeStep.SIGN_IN -> if (AccountStore.signedIn.value) step = WelcomeStep.COMMUNITY else signingIn = true
+            WelcomeStep.SIGN_IN -> if (com.opentune.data.library.CloudSync.state.value.signedIn || AccountStore.signedIn.value) step = WelcomeStep.COMMUNITY else showCloudAuth = true
             WelcomeStep.COMMUNITY -> finish()
         }
     }
@@ -365,11 +366,14 @@ fun WelcomeScreen(
                                 },
                             )
                             WelcomeStep.LOOK -> LookStep(picks)
-                            WelcomeStep.SIGN_IN -> SignInStep()
+                            WelcomeStep.SIGN_IN -> SignInStep(onOpenYouTubeMusic = { signingIn = true })
                             WelcomeStep.COMMUNITY -> CommunityStep(ui.reduceAnimation)
                         }
                     }
                 }
+            }
+            if (showCloudAuth) {
+                com.opentune.ui.settings.CloudSyncDialog(onDismiss = { showCloudAuth = false })
             }
             if (signingIn) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -447,6 +451,8 @@ private fun StepDots(step: WelcomeStep, reduceMotion: Boolean, modifier: Modifie
 private fun BoxScope.WelcomeBottomBar(step: WelcomeStep, picks: List<ExploreFeed.Artist>, onContinue: () -> Unit, onNotNow: () -> Unit) {
     val picked = picks.size
     val signedIn by AccountStore.signedIn.collectAsState()
+    val cloud by com.opentune.data.library.CloudSync.state.collectAsState()
+    val anySignedIn = cloud.signedIn || signedIn
     val page = MaterialTheme.colorScheme.background
     Column(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -464,7 +470,7 @@ private fun BoxScope.WelcomeBottomBar(step: WelcomeStep, picks: List<ExploreFeed
                 else -> com.opentune.i18n.Tr.f("Done · {0} artists", picked)
             }
             WelcomeStep.LOOK -> "Continue"
-            WelcomeStep.SIGN_IN -> if (signedIn) "Continue" else "Sign in to YouTube Music"
+            WelcomeStep.SIGN_IN -> if (anySignedIn) "Continue" else "Sign in to OpenMusic"
             WelcomeStep.COMMUNITY -> "Start listening"
         }
         Button(
@@ -476,7 +482,7 @@ private fun BoxScope.WelcomeBottomBar(step: WelcomeStep, picks: List<ExploreFeed
             if (step == WelcomeStep.ARTISTS && picked > 0) PickedFaces(picks.takeLast(3).asReversed())
             Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (step == WelcomeStep.SIGN_IN && !signedIn) {
+        if (step == WelcomeStep.SIGN_IN && !anySignedIn) {
             TextButton(onClick = onNotNow, modifier = Modifier.padding(top = 4.dp).height(48.dp)) {
                 Text("Not now", style = MaterialTheme.typography.titleMedium)
             }
@@ -901,33 +907,40 @@ internal fun LookPreview(picks: List<ExploreFeed.Artist>, modifier: Modifier = M
 // ---- Step 3: sign in ------------------------------------------------------
 
 @Composable
-private fun SignInStep() {
+private fun SignInStep(onOpenYouTubeMusic: () -> Unit) {
     val signedIn by AccountStore.signedIn.collectAsState()
     val account by AccountStore.account.collectAsState()
+    val cloud by com.opentune.data.library.CloudSync.state.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Spacer(Modifier.height(topInset()))
         StepTitle(
-            "Sign in",
-            if (signedIn) com.opentune.i18n.Tr.f("You're signed in{0}. Your playlists and liked songs are in Library.", account?.name?.let { " as $it" }.orEmpty())
-            else "Sign in to YouTube Music to bring your playlists, liked songs and recommendations. It's optional, and you can do it later in Settings › Account.",
+            "OpenMusic Account",
+            if (cloud.signedIn) "Signed in as ${cloud.displayName ?: cloud.email ?: "OpenMusic user"}. Your playlists, liked songs, settings, and history sync across devices."
+            else "Sign in or create an OpenMusic account to sync playlists, liked songs, settings, and history across Android, Windows, and iOS. Optional — you can also listen without an account.",
         )
         Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(132.dp).clip(CircleShape).glass(CircleShape), contentAlignment = Alignment.Center) {
                 val photo = account?.thumbnailUrl
-                if (signedIn && photo != null) Artwork(photo, Modifier.size(132.dp), CircleShape)
+                if (!cloud.signedIn && signedIn && photo != null) Artwork(photo, Modifier.size(132.dp), CircleShape)
                 else Icon(ImageVector.vectorResource(AppIcons.AccountCircle), null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
             }
         }
         Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(
-                "Your YouTube Music playlists and likes in Library",
-                "Home's recommendations from your account",
-                "Your sign-in stays on this phone; the password goes only to Google",
+                "Cross-device sync for playlists, liked songs, settings, and history",
+                "Permanent editable Spotify & YouTube Music playlist imports",
+                "Optional YouTube Music connection — streams work without a Google account",
             ).forEach { line ->
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(ImageVector.vectorResource(AppIcons.Check), null, Modifier.size(20.dp).padding(top = 2.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(line, style = MaterialTheme.typography.bodyLarge)
                 }
+            }
+            TextButton(
+                onClick = onOpenYouTubeMusic,
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                Text(if (signedIn) "YouTube Music connected (${account?.name ?: "manage"})" else "Connect YouTube Music (optional)")
             }
         }
         Spacer(Modifier.height(bottomInset() + 56.dp))

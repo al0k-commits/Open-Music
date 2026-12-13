@@ -235,21 +235,21 @@ function GateDialog(props: GateProps) {
         <p className="mt-1.5 type-body text-secondary text-pretty">
           {isDesktop
             ? allDone
-              ? 'NepTune can reach your audio add-ons.'
-              : 'Your lossless sources are on hosts NepTune hasn’t been allowed to reach yet. Allow them here or later in Settings.'
+              ? 'OpenMusic can reach your audio add-ons.'
+              : 'Your lossless sources are on hosts OpenMusic hasn’t been allowed to reach yet. Allow them here or later in Settings.'
             : allDone
               ? 'The extension is connected and can reach your lyric providers and audio add-ons.'
-              : 'The NepTune extension does the work a web page isn’t allowed to: playback, sign-in, lyrics from most providers and lossless add-ons. Finish these steps to start listening.'}
+              : 'The OpenMusic companion extension does the work a web page isn’t allowed to: audio playback, sign-in, lyrics from most providers and lossless add-ons. Finish these steps to start listening.'}
         </p>
 
         <ol className="mt-3 divide-y-[0.5px] divide-divider" aria-live="polite">
           {!isDesktop && (
             <Step
               n={1}
-              title="Install the NepTune extension"
+              title="Install the OpenMusic extension"
               detail={
                 safari
-                  ? 'Safari can’t run it. Open NepTune in Chrome, Edge, Brave or Firefox.'
+                  ? 'Safari can’t run it. Open OpenMusic in Chrome, Edge, Brave or Firefox.'
                   : props.refused
                     ? props.refused.code === 'protocol'
                       ? 'The installed extension is too old for this page. Download the new one below and install it over the old one.'

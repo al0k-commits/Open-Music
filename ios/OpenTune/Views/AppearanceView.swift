@@ -11,6 +11,7 @@ struct AppearanceView: View {
 
     @State private var supaUrl = ""
     @State private var supaKey = ""
+    @State private var displayName = ""
     @State private var email = ""
     @State private var password = ""
     @State private var advanced = false
@@ -21,7 +22,10 @@ struct AppearanceView: View {
         Form {
             Section {
                 if library.cloudSignedIn {
-                    LabeledContent("Account", value: library.cloudEmail ?? "Signed in")
+                    LabeledContent("Account", value: library.cloudDisplayName ?? library.cloudEmail ?? "Signed in")
+                    if let email = library.cloudEmail, !email.isEmpty {
+                        LabeledContent("Email", value: email)
+                    }
                     LabeledContent("Live sync", value: library.cloudRealtimeConnected ? "Connected" : "Idle")
                     Button(library.cloudSyncing ? "Syncing…" : "Sync now") {
                         Task { await library.syncCloudNow() }
@@ -31,7 +35,7 @@ struct AppearanceView: View {
                         cloudNote = "Signed out"
                     }
                 } else {
-                    Text(library.cloudUrl.isEmpty ? "Cloud Sync server: Not configured" : "Cloud Sync server: Configured")
+                    Text(library.cloudConfigured ? "OpenMusic Cloud: Configured · Sign in or create an account" : "OpenMusic Cloud: Not configured")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     DisclosureGroup("Custom server (advanced)", isExpanded: $advanced) {
@@ -45,6 +49,8 @@ struct AppearanceView: View {
                         }
                         .disabled(supaUrl.isEmpty || supaKey.isEmpty)
                     }
+                    TextField("Display name (for new accounts)", text: $displayName)
+                        .autocorrectionDisabled()
                     TextField("Email", text: $email)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -65,13 +71,13 @@ struct AppearanceView: View {
                             }
                         }.disabled(cloudBusy || email.isEmpty || password.isEmpty)
                         Spacer()
-                        Button("Sign Up") {
+                        Button("Create Account") {
                             cloudBusy = true
                             if !supaUrl.isEmpty && !supaKey.isEmpty {
                                 library.configureCloudSync(url: supaUrl, anonKey: supaKey)
                             }
                             Task {
-                                let res = await library.signUpCloud(email: email, password: password)
+                                let res = await library.signUpCloud(email: email, password: password, displayName: displayName)
                                 cloudBusy = false
                                 switch res {
                                 case let .success(ok): cloudNote = ok ? "Account created and synced" : "Check email to confirm"
@@ -85,13 +91,12 @@ struct AppearanceView: View {
                     Text(msg).font(.footnote).foregroundStyle(.secondary)
                 }
             } header: {
-                Text("Cloud Sync (Supabase)")
+                Text("OpenMusic Account")
             } footer: {
-                Text("Sync playlists, track order, and liked songs across Windows, Android, and iOS.")
+                Text("Sync playlists, liked songs, settings, and listening history across iOS, Android, and Windows. YouTube Music sign-in is optional — OpenMusic streams without a Google account.")
             }
             .onAppear {
-                // The saved server stays out of the fields: only a new override is typed here.
-                if supaUrl.isEmpty && supaKey.isEmpty && library.cloudUrl.isEmpty { advanced = true }
+                if supaUrl.isEmpty && supaKey.isEmpty && !library.cloudConfigured { advanced = true }
             }
             Section {
                 Picker("Appearance", selection: $scheme) {

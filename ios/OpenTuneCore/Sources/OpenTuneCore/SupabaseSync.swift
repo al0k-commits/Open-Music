@@ -66,10 +66,60 @@ public struct SupabaseConfig: Codable, Hashable, Sendable {
 public struct SupabaseUser: Codable, Hashable, Sendable {
     public var id: String
     public var email: String?
+    public var displayName: String?
 
-    public init(id: String, email: String? = nil) {
+    enum CodingKeys: String, CodingKey {
+        case id
+        case email
+        case userMetadata = "user_metadata"
+    }
+
+    public init(id: String, email: String? = nil, displayName: String? = nil) {
         self.id = id
         self.email = email
+        self.displayName = displayName
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        email = try c.decodeIfPresent(String.self, forKey: .email)
+        if let meta = try? c.decodeIfPresent([String: MetadataValue].self, forKey: .userMetadata) {
+            displayName = meta["display_name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if displayName?.isEmpty == true { displayName = nil }
+        } else {
+            displayName = nil
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(email, forKey: .email)
+        if let displayName {
+            try c.encode(["display_name": MetadataValue.string(displayName)], forKey: .userMetadata)
+        }
+    }
+
+    private enum MetadataValue: Codable, Hashable {
+        case string(String)
+        case other
+
+        var stringValue: String? {
+            if case let .string(s) = self { return s }
+            return nil
+        }
+
+        init(from decoder: Decoder) throws {
+            let single = try decoder.singleValueContainer()
+            if let s = try? single.decode(String.self) { self = .string(s) }
+            else { self = .other }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var single = encoder.singleValueContainer()
+            if case let .string(s) = self { try single.encode(s) }
+        }
     }
 }
 
@@ -270,15 +320,151 @@ public struct CloudLikedSong: Codable, Hashable, Sendable {
     }
 }
 
+public struct CloudUserProfile: Codable, Hashable, Sendable {
+    public var userId: String?
+    public var displayName: String?
+    public var avatarUrl: String?
+    public var updatedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+        case updatedAt = "updated_at"
+    }
+
+    public init(userId: String? = nil, displayName: String? = nil, avatarUrl: String? = nil, updatedAt: String? = nil) {
+        self.userId = userId
+        self.displayName = displayName
+        self.avatarUrl = avatarUrl
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct CloudSettingsPayload: Codable, Hashable, Sendable {
+    public var themeMode: String?
+    public var accentColor: Int64?
+    public var layout: String?
+    public var audioQuality: String?
+    public var lyricsSourceOrder: [String]?
+    public var lyricsSynced: Bool?
+    public var updatedAtMs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case themeMode = "theme_mode"
+        case accentColor = "accent_color"
+        case layout
+        case audioQuality = "audio_quality"
+        case lyricsSourceOrder = "lyrics_source_order"
+        case lyricsSynced = "lyrics_synced"
+        case updatedAtMs = "updated_at_ms"
+    }
+
+    public init(
+        themeMode: String? = nil,
+        accentColor: Int64? = nil,
+        layout: String? = nil,
+        audioQuality: String? = nil,
+        lyricsSourceOrder: [String]? = nil,
+        lyricsSynced: Bool? = nil,
+        updatedAtMs: Int64 = 0
+    ) {
+        self.themeMode = themeMode
+        self.accentColor = accentColor
+        self.layout = layout
+        self.audioQuality = audioQuality
+        self.lyricsSourceOrder = lyricsSourceOrder
+        self.lyricsSynced = lyricsSynced
+        self.updatedAtMs = updatedAtMs
+    }
+}
+
+public struct CloudUserSettings: Codable, Hashable, Sendable {
+    public var userId: String?
+    public var settingsJson: CloudSettingsPayload
+    public var updatedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case settingsJson = "settings_json"
+        case updatedAt = "updated_at"
+    }
+
+    public init(userId: String? = nil, settingsJson: CloudSettingsPayload, updatedAt: String? = nil) {
+        self.userId = userId
+        self.settingsJson = settingsJson
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct CloudPlayHistoryEntry: Codable, Hashable, Sendable {
+    public var id: String?
+    public var userId: String?
+    public var trackId: String
+    public var title: String
+    public var artist: String
+    public var album: String?
+    public var thumbnailUrl: String?
+    public var durationMs: Int64?
+    public var playedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userId = "user_id"
+        case trackId = "track_id"
+        case title
+        case artist
+        case album
+        case thumbnailUrl = "thumbnail_url"
+        case durationMs = "duration_ms"
+        case playedAt = "played_at"
+    }
+
+    public init(
+        id: String? = nil,
+        userId: String? = nil,
+        trackId: String,
+        title: String,
+        artist: String,
+        album: String? = nil,
+        thumbnailUrl: String? = nil,
+        durationMs: Int64? = nil,
+        playedAt: String
+    ) {
+        self.id = id
+        self.userId = userId
+        self.trackId = trackId
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.thumbnailUrl = thumbnailUrl
+        self.durationMs = durationMs
+        self.playedAt = playedAt
+    }
+}
+
 public struct CloudLibrarySnapshot: Sendable {
     public var playlists: [CloudPlaylist]
     public var tracks: [CloudPlaylistTrack]
     public var likedSongs: [CloudLikedSong]
+    public var profile: CloudUserProfile?
+    public var settings: CloudUserSettings?
+    public var playHistory: [CloudPlayHistoryEntry]
 
-    public init(playlists: [CloudPlaylist] = [], tracks: [CloudPlaylistTrack] = [], likedSongs: [CloudLikedSong] = []) {
+    public init(
+        playlists: [CloudPlaylist] = [],
+        tracks: [CloudPlaylistTrack] = [],
+        likedSongs: [CloudLikedSong] = [],
+        profile: CloudUserProfile? = nil,
+        settings: CloudUserSettings? = nil,
+        playHistory: [CloudPlayHistoryEntry] = []
+    ) {
         self.playlists = playlists
         self.tracks = tracks
         self.likedSongs = likedSongs
+        self.profile = profile
+        self.settings = settings
+        self.playHistory = playHistory
     }
 }
 
@@ -286,6 +472,9 @@ public enum CloudRealtimeEvent: Sendable {
     case playlistChanged(eventType: String, record: CloudPlaylist?)
     case trackChanged(eventType: String, record: CloudPlaylistTrack?, oldPlaylistId: String?, oldVideoId: String?)
     case likedChanged(eventType: String, record: CloudLikedSong?)
+    case profileChanged(eventType: String, record: CloudUserProfile?)
+    case settingsChanged(eventType: String, record: CloudUserSettings?)
+    case historyChanged(eventType: String, record: CloudPlayHistoryEntry?)
 }
 
 public struct SupabaseError: Error, LocalizedError, Sendable {
@@ -321,11 +510,15 @@ public final class SupabaseSyncClient: @unchecked Sendable {
         return try parseSession(data: data, code: code)
     }
 
-    public func signUp(email: String, password: String) async throws -> SupabaseSession? {
-        let payload = try JSONSerialization.data(withJSONObject: [
+    public func signUp(email: String, password: String, displayName: String? = nil) async throws -> SupabaseSession? {
+        var obj: [String: Any] = [
             "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
             "password": password,
-        ])
+        ]
+        if let clean = displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !clean.isEmpty {
+            obj["data"] = ["display_name": clean]
+        }
+        let payload = try JSONSerialization.data(withJSONObject: obj)
         let (data, code) = try await request("POST", path: "/auth/v1/signup", body: payload)
         guard (200...299).contains(code) else {
             throw SupabaseError(statusCode: code, message: extractError(data))
@@ -355,6 +548,9 @@ public final class SupabaseSyncClient: @unchecked Sendable {
         async let playlistsReq = request("GET", path: "/rest/v1/playlists?user_id=eq.\(uid)&select=*&order=position.asc", auth: auth)
         async let tracksReq = request("GET", path: "/rest/v1/playlist_tracks?user_id=eq.\(uid)&select=*&order=position.asc", auth: auth)
         async let likedReq = request("GET", path: "/rest/v1/liked_songs?user_id=eq.\(uid)&select=*&order=liked_at.desc", auth: auth)
+        async let profileReq = try? request("GET", path: "/rest/v1/user_profiles?user_id=eq.\(uid)&select=*&limit=1", auth: auth)
+        async let settingsReq = try? request("GET", path: "/rest/v1/user_settings?user_id=eq.\(uid)&select=*&limit=1", auth: auth)
+        async let historyReq = try? request("GET", path: "/rest/v1/play_history?user_id=eq.\(uid)&select=*&order=played_at.desc&limit=500", auth: auth)
 
         let (pData, pCode) = try await playlistsReq
         let (tData, tCode) = try await tracksReq
@@ -364,10 +560,23 @@ public final class SupabaseSyncClient: @unchecked Sendable {
         try requireSuccess(tCode, data: tData)
         try requireSuccess(lCode, data: lData)
 
+        let profile: CloudUserProfile? = if let (d, c) = await profileReq, (200...299).contains(c) {
+            try? decoder.decode([CloudUserProfile].self, from: d).first
+        } else { nil }
+        let settings: CloudUserSettings? = if let (d, c) = await settingsReq, (200...299).contains(c) {
+            try? decoder.decode([CloudUserSettings].self, from: d).first
+        } else { nil }
+        let playHistory: [CloudPlayHistoryEntry] = if let (d, c) = await historyReq, (200...299).contains(c) {
+            (try? decoder.decode([CloudPlayHistoryEntry].self, from: d)) ?? []
+        } else { [] }
+
         return CloudLibrarySnapshot(
             playlists: try decoder.decode([CloudPlaylist].self, from: pData),
             tracks: try decoder.decode([CloudPlaylistTrack].self, from: tData),
-            likedSongs: try decoder.decode([CloudLikedSong].self, from: lData)
+            likedSongs: try decoder.decode([CloudLikedSong].self, from: lData),
+            profile: profile,
+            settings: settings,
+            playHistory: playHistory
         )
     }
 
@@ -451,6 +660,55 @@ public final class SupabaseSyncClient: @unchecked Sendable {
         try requireSuccess(code, data: data)
     }
 
+    public func upsertProfile(auth: SupabaseSession, displayName: String?, avatarUrl: String? = nil) async throws {
+        let row = CloudUserProfile(
+            userId: auth.user.id,
+            displayName: displayName?.trimmingCharacters(in: .whitespacesAndNewlines),
+            avatarUrl: avatarUrl
+        )
+        let body = try encoder.encode([row])
+        let (data, code) = try await request(
+            "POST",
+            path: "/rest/v1/user_profiles?on_conflict=user_id",
+            auth: auth,
+            prefer: "resolution=merge-duplicates,return=minimal",
+            body: body
+        )
+        try requireSuccess(code, data: data)
+    }
+
+    public func upsertSettings(auth: SupabaseSession, settings: CloudSettingsPayload) async throws {
+        let row = CloudUserSettings(userId: auth.user.id, settingsJson: settings)
+        let body = try encoder.encode([row])
+        let (data, code) = try await request(
+            "POST",
+            path: "/rest/v1/user_settings?on_conflict=user_id",
+            auth: auth,
+            prefer: "resolution=merge-duplicates,return=minimal",
+            body: body
+        )
+        try requireSuccess(code, data: data)
+    }
+
+    public func upsertPlayHistory(auth: SupabaseSession, entries: [CloudPlayHistoryEntry]) async throws {
+        guard !entries.isEmpty else { return }
+        let rows = entries.prefix(500).map { e -> CloudPlayHistoryEntry in
+            var copy = e
+            copy.id = nil
+            copy.userId = auth.user.id
+            return copy
+        }
+        let body = try encoder.encode(rows)
+        let (data, code) = try await request(
+            "POST",
+            path: "/rest/v1/play_history?on_conflict=user_id,track_id,played_at",
+            auth: auth,
+            prefer: "resolution=ignore-duplicates,return=minimal",
+            body: body
+        )
+        try requireSuccess(code, data: data)
+    }
+
     // MARK: Realtime (Darwin only; Linux swift test skips WebSocket)
 
     public final class RealtimeHandle: @unchecked Sendable {
@@ -518,7 +776,7 @@ public final class SupabaseSyncClient: @unchecked Sendable {
 
     public func buildJoinPayload(userId: String, accessToken: String, ref: String) -> String? {
         let filter = "user_id=eq.\(userId)"
-        let changes: [[String: String]] = ["playlists", "playlist_tracks", "liked_songs"].map { table in
+        let changes: [[String: String]] = ["playlists", "playlist_tracks", "liked_songs", "user_profiles", "user_settings", "play_history"].map { table in
             ["event": "*", "schema": "public", "table": table, "filter": filter]
         }
         let obj: [String: Any] = [
@@ -564,6 +822,12 @@ public final class SupabaseSyncClient: @unchecked Sendable {
             )
         case "liked_songs":
             return .likedChanged(eventType: eventType, record: decodeRecord(CloudLikedSong.self, from: "record"))
+        case "user_profiles":
+            return .profileChanged(eventType: eventType, record: decodeRecord(CloudUserProfile.self, from: "record"))
+        case "user_settings":
+            return .settingsChanged(eventType: eventType, record: decodeRecord(CloudUserSettings.self, from: "record"))
+        case "play_history":
+            return .historyChanged(eventType: eventType, record: decodeRecord(CloudPlayHistoryEntry.self, from: "record"))
         default:
             return nil
         }

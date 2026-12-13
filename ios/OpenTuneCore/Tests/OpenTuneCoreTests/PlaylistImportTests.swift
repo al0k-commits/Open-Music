@@ -63,4 +63,52 @@ final class PlaylistImportTests: XCTestCase {
         store.addAllToPlaylist(id, [b])
         XCTAssertEqual(store.playlists.first { $0.id == id }?.songs.map(\.videoId), ["a", "b"])
     }
+
+    func testSpotifyLinkParserExtractsIdAndNextData() throws {
+        XCTAssertEqual(
+            SpotifyLinkParser.extractPlaylistId("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=xyz"),
+            "37i9dQZF1DXcBWIGoYBM5M"
+        )
+        XCTAssertEqual(
+            SpotifyLinkParser.extractPlaylistId("spotify:playlist:5ABHKGoOzxkaa28ttQV9sE"),
+            "5ABHKGoOzxkaa28ttQV9sE"
+        )
+        XCTAssertNil(SpotifyLinkParser.extractPlaylistId("https://open.spotify.com/track/123"))
+
+        let html = """
+        <html><body>
+        <script id="__NEXT_DATA__" type="application/json">
+        {"props":{"pageProps":{"state":{"data":{"entity":{
+          "name":"Chill Mix",
+          "totalCount":2,
+          "coverArt":{"sources":[{"url":"https://i.scdn.co/image/abc"}]},
+          "trackList":[
+            {"title":"Blinding Lights","subtitle":"The Weeknd","duration":200040},
+            {"title":"Midnight City","subtitle":"M83","duration":243960}
+          ]
+        }}}}}}
+        </script>
+        </body></html>
+        """
+        let parsed = try SpotifyLinkParser.parseEmbedHTML(html, playlistId: "37i9dQZF1DXcBWIGoYBM5M")
+        XCTAssertEqual(parsed.name, "Chill Mix")
+        XCTAssertEqual(parsed.coverUrl, "https://i.scdn.co/image/abc")
+        XCTAssertFalse(parsed.hasMoreThan100)
+        XCTAssertEqual(parsed.tracks.count, 2)
+        XCTAssertEqual(parsed.tracks[0], ImportTrack(title: "Blinding Lights", artists: ["The Weeknd"], durationMs: 200_040))
+    }
+
+    func testSpotifyLinkParserOver100AndPrivateFallback() throws {
+        let over100 = """
+        <script id="__NEXT_DATA__" type="application/json">
+        {"props":{"pageProps":{"state":{"data":{"entity":{
+          "name":"Big Mix","totalCount":150,
+          "trackList":[{"title":"Song","subtitle":"Artist","duration":180000}]
+        }}}}}}
+        </script>
+        """
+        let parsed = try SpotifyLinkParser.parseEmbedHTML(over100, playlistId: "big")
+        XCTAssertTrue(parsed.hasMoreThan100)
+        XCTAssertThrowsError(try SpotifyLinkParser.parseEmbedHTML("<html></html>", playlistId: "priv"))
+    }
 }

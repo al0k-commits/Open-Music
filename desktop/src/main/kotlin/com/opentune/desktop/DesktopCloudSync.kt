@@ -1,10 +1,16 @@
 package com.opentune.desktop
 
 import com.opentune.core.BuildConfig
+import com.opentune.data.settings.AppSettings
+import com.opentune.data.settings.AudioQuality
+import com.opentune.data.settings.PlayerBackground
+import com.opentune.data.settings.ThemeMode
 import com.opentune.data.sync.CloudLikedSong
+import com.opentune.data.sync.CloudPlayHistoryEntry
 import com.opentune.data.sync.CloudPlaylist
 import com.opentune.data.sync.CloudPlaylistTrack
 import com.opentune.data.sync.CloudRealtimeEvent
+import com.opentune.data.sync.CloudSettingsPayload
 import com.opentune.data.sync.OkHttpSupabaseTransport
 import com.opentune.data.sync.SupabaseConfig
 import com.opentune.data.sync.SupabaseSession
@@ -26,8 +32,10 @@ import kotlinx.serialization.json.Json
 
 data class DesktopCloudSyncState(
     val configured: Boolean = false,
+    val buildConfigured: Boolean = false,
     val signedIn: Boolean = false,
     val email: String? = null,
+    val displayName: String? = null,
     val syncing: Boolean = false,
     val realtimeConnected: Boolean = false,
     val lastSyncedAt: Long = 0L,
@@ -47,6 +55,7 @@ object DesktopCloudSync {
     private val dir = DataDir.root.apply { mkdirs() }
     private val configFile = File(dir, "supabase.properties")
     private val sessionFile = File(dir, "supabase-session.json")
+    private val metaFile = File(dir, "supabase-meta.properties")
 
     @Volatile private var session: SupabaseSession? = null
     @Volatile private var client: SupabaseSyncClient? = null
@@ -81,19 +90,25 @@ object DesktopCloudSync {
         val c = client ?: error("Configure SUPABASE_URL and SUPABASE_ANON_KEY first")
         val s = c.signIn(email, password)
         saveSession(s)
-        _state.update { it.copy(signedIn = true, email = s.user.email, error = null) }
+        val name = s.user.displayName ?: readMeta("display_name")
+        if (!name.isNullOrBlank()) writeMeta("display_name", name)
+        _state.update { it.copy(signedIn = true, email = s.user.email, displayName = name, error = null) }
         syncInternal()
         connectRealtime()
     }.onFailure { e ->
         _state.update { it.copy(error = e.message ?: "Sign-in failed") }
     }
 
-    suspend fun signUp(email: String, password: String): Result<Boolean> = runCatching {
+    suspend fun signUp(email: String, password: String, displayName: String? = null): Result<Boolean> = runCatching {
         val c = client ?: error("Configure SUPABASE_URL and SUPABASE_ANON_KEY first")
-        val s = c.signUp(email, password)
+        val cleanName = displayName?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanName != null) writeMeta("display_name", cleanName)
+        val s = c.signUp(email, password, cleanName)
         if (s != null) {
             saveSession(s)
-            _state.update { it.copy(signedIn = true, email = s.user.email, error = null) }
+            val resolvedName = cleanName ?: s.user.displayName
+            _state.update { it.copy(signedIn = true, email = s.user.email, displayName = resolvedName, error = null) }
+            if (resolvedName != null) runCatching { c.upsertProfile(s, resolvedName) }
             syncInternal()
             connectRealtime()
             true
@@ -109,7 +124,7 @@ object DesktopCloudSync {
         realtime?.close()
         realtime = null
         saveSession(null)
-        _state.update { it.copy(signedIn = false, email = null, realtimeConnected = false, error = null) }
+        _state.update { it.copy(signedIn = false, email = null, displayName = null, realtimeConnected = false, error = null) }
     }
 
     fun syncNow() {
@@ -226,6 +241,47 @@ object DesktopCloudSync {
             }
 
             Library.playlists.value.forEach { DesktopDownloads.enqueuePlaylist(it) }
+
+            // Sync user_profiles
+            val localName = readMeta("display_name")?.takeIf { it.isNotBlank() } ?: s.user.displayName
+            val remoteName = remote.profile?.displayName?.takeIf { it.isNotBlank() }
+            val resolvedName = remoteName ?: localName
+            if (resolvedName != null) {
+                writeMeta("display_name", resolvedName)
+                _state.update { it.copy(displayName = resolvedName) }
+            }
+            if (remoteName == null && localName != null) {
+                runCatching { c.upsertProfile(s, localName) }
+            }
+
+            // Sync user_settings
+            val localSettingsAt = readMeta("settings_at")?.toLongOrNull() ?: 0L
+            val remoteSettings = c.decodeSettingsPayload(remote.settings)
+            if (remoteSettings != null && remoteSettings.updatedAtMs > localSettingsAt) {
+                applyRemoteSettings(remoteSettings)
+                writeMeta("settings_at", remoteSettings.updatedAtMs.toString())
+            } else {
+                val payload = buildLocalSettingsPayload()
+                runCatching { c.upsertSettings(s, payload) }
+                writeMeta("settings_at", payload.updatedAtMs.toString())
+            }
+
+            // Sync play_history (latest 500 plays)
+            val localHistory = Library.history(500).map { r ->
+                CloudPlayHistoryEntry(
+                    trackId = r.videoId,
+                    title = r.title,
+                    artist = r.artist,
+                    album = r.albumName,
+                    thumbnailUrl = r.thumbnailUrl,
+                    durationMs = r.listenedMs.takeIf { it > 0L },
+                    playedAt = java.time.Instant.ofEpochMilli(r.playedAt).toString(),
+                )
+            }
+            if (localHistory.isNotEmpty()) {
+                runCatching { c.upsertPlayHistory(s, localHistory) }
+            }
+
             _state.update { it.copy(syncing = false, lastSyncedAt = System.currentTimeMillis(), error = null) }
             if (realtime == null) connectRealtime()
         }
@@ -261,7 +317,61 @@ object DesktopCloudSync {
                 val r = ev.record ?: return
                 Library.applyCloudLiked(r)
             }
+            is CloudRealtimeEvent.ProfileChanged -> {
+                val name = ev.record?.displayName?.takeIf { it.isNotBlank() } ?: return
+                writeMeta("display_name", name)
+                _state.update { it.copy(displayName = name) }
+            }
+            is CloudRealtimeEvent.SettingsChanged -> {
+                val c = client ?: return
+                val payload = c.decodeSettingsPayload(ev.record) ?: return
+                applyRemoteSettings(payload)
+                writeMeta("settings_at", payload.updatedAtMs.toString())
+            }
+            is CloudRealtimeEvent.HistoryChanged -> Unit
         }
+    }
+
+    private fun buildLocalSettingsPayload(): CloudSettingsPayload {
+        val theme = AppSettings.theme.value
+        val pb = AppSettings.playback.value
+        val lyrics = AppSettings.lyrics.value
+        return CloudSettingsPayload(
+            themeMode = theme.mode.name,
+            accentColor = theme.seedColor.toLong(),
+            layout = theme.playerBackground.name,
+            audioQuality = pb.wifiQuality.name,
+            lyricsSourceOrder = lyrics.sources.map { it.source.name },
+            lyricsSynced = lyrics.lyricsPreview,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+    }
+
+    private fun applyRemoteSettings(payload: CloudSettingsPayload) {
+        val mode = payload.themeMode?.let { m -> ThemeMode.entries.firstOrNull { it.name.equals(m, ignoreCase = true) } }
+        val seed = payload.accentColor?.toInt()
+        if (mode != null || seed != null) {
+            AppSettings.updateTheme { t -> t.copy(mode = mode ?: t.mode, seedColor = seed ?: t.seedColor) }
+        }
+        val bg = payload.layout?.let { l -> PlayerBackground.entries.firstOrNull { it.name.equals(l, ignoreCase = true) } }
+        if (bg != null) AppSettings.updateTheme { it.copy(playerBackground = bg) }
+        val quality = payload.audioQuality?.let { q -> AudioQuality.entries.firstOrNull { it.name.equals(q, ignoreCase = true) } }
+        if (quality != null) AppSettings.updatePlayback { it.copy(wifiQuality = quality) }
+        if (payload.lyricsSynced != null) AppSettings.updateLyrics { it.copy(lyricsPreview = payload.lyricsSynced) }
+    }
+
+    private fun readMeta(key: String): String? {
+        if (!metaFile.isFile) return null
+        val p = Properties()
+        runCatching { metaFile.inputStream().use { p.load(it) } }
+        return p.getProperty(key)
+    }
+
+    private fun writeMeta(key: String, value: String) {
+        val p = Properties()
+        if (metaFile.isFile) runCatching { metaFile.inputStream().use { p.load(it) } }
+        p.setProperty(key, value)
+        runCatching { metaFile.outputStream().use { p.store(it, "OpenMusic cloud sync metadata") } }
     }
 
     private fun rebuildClient() {
@@ -271,13 +381,20 @@ object DesktopCloudSync {
             localFile = configFile,
         )
         client = cfg?.let { SupabaseSyncClient(it, OkHttpSupabaseTransport) }
+        val localProps = Properties().apply {
+            if (configFile.isFile) runCatching { configFile.inputStream().use(::load) }
+        }
+        val buildConfigured = BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_ANON_KEY.isNotBlank()
         _state.update {
             it.copy(
                 configured = cfg != null,
+                buildConfigured = buildConfigured,
                 signedIn = session != null,
                 email = session?.user?.email,
-                supabaseUrl = cfg?.normalizedUrl.orEmpty(),
-                supabaseAnonKey = cfg?.anonKey.orEmpty(),
+                displayName = session?.user?.displayName ?: readMeta("display_name"),
+                lastSyncedAt = System.currentTimeMillis(),
+                supabaseUrl = localProps.getProperty("SUPABASE_URL").orEmpty(),
+                supabaseAnonKey = localProps.getProperty("SUPABASE_ANON_KEY").orEmpty(),
             )
         }
     }

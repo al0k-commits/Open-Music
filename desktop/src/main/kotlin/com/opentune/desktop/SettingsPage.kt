@@ -736,97 +736,18 @@ private fun SignatureServiceRow(current: String) {
  */
 @Composable
 private fun ConnectedRows() {
-    val cloud by DesktopCloudSync.state.collectAsState()
     val csvProgress by DesktopCsvImport.progress.collectAsState()
-    val scope = rememberCoroutineScope()
-    // The saved server is never shown: these fields only ever hold a new override.
-    var supaUrl by remember { mutableStateOf("") }
-    var supaKey by remember { mutableStateOf("") }
-    var supaAdvanced by remember { mutableStateOf(false) }
-    var supaEmail by remember { mutableStateOf("") }
-    var supaPass by remember { mutableStateOf("") }
-    var supaStatus by remember { mutableStateOf<String?>(null) }
-    var supaBusy by remember { mutableStateOf(false) }
+    var spotifyLink by remember { mutableStateOf("") }
 
     IntegrationRow(
-        "Cloud Sync (Supabase)",
+        "Import Spotify Playlist by Link",
         when {
-            cloud.syncing -> "Syncing…"
-            cloud.signedIn && cloud.realtimeConnected -> "Live (${cloud.email ?: "signed in"})"
-            cloud.signedIn -> "Signed in (${cloud.email ?: ""})"
-            cloud.configured -> "Cloud Sync server: Configured · Ready to sign in"
-            else -> "Cloud Sync server: Not configured"
-        },
-        tile = { Box(Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF3ECF8E)), contentAlignment = Alignment.Center) { Icon(Glyph.Refresh, null, tint = Color.White, modifier = Modifier.size(18.dp)) } },
-        detail = supaStatus ?: cloud.error ?: "Sync custom playlists, track order, and liked songs across Windows, Android, and iOS.",
-    ) {
-        if (cloud.signedIn) {
-            RowAction(if (cloud.syncing) "Syncing…" else "Sync now", onClick = { if (!cloud.syncing) DesktopCloudSync.syncNow() }, enabled = !cloud.syncing)
-            RowAction("Sign out", onClick = { DesktopCloudSync.signOut(); supaStatus = "Signed out" })
-        }
-    }
-    Row(Modifier.padding(start = ICON_INSET, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RowAction(if (supaAdvanced) "Hide custom server" else "Custom server (advanced)", onClick = { supaAdvanced = !supaAdvanced })
-    }
-    if (supaAdvanced) {
-        FieldRow("Supabase URL", supaUrl, { supaUrl = it }, placeholder = "https://your-project.supabase.co", inset = ICON_INSET)
-        FieldRow("Anon / Publishable Key", supaKey, { supaKey = it }, placeholder = "Key", secret = true, inset = ICON_INSET)
-        Row(Modifier.padding(start = ICON_INSET, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RowAction("Save Custom Server", onClick = {
-                if (supaUrl.isNotBlank() && supaKey.isNotBlank()) {
-                    DesktopCloudSync.configure(supaUrl, supaKey)
-                    supaStatus = "Saved custom server"
-                }
-            })
-        }
-    }
-    if (!cloud.signedIn) {
-        FieldRow("Cloud Email", supaEmail, { supaEmail = it }, placeholder = "you@example.com", inset = ICON_INSET)
-        FieldRow("Cloud Password", supaPass, { supaPass = it }, placeholder = "Password", secret = true, inset = ICON_INSET)
-        Row(Modifier.padding(start = ICON_INSET, end = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RowAction(
-                if (supaBusy) "Signing in…" else "Sign In",
-                onClick = {
-                    if (supaBusy || supaEmail.isBlank() || supaPass.isBlank()) return@RowAction
-                    supaBusy = true
-                    if (supaUrl.isNotBlank() && supaKey.isNotBlank()) DesktopCloudSync.configure(supaUrl, supaKey)
-                    scope.launch {
-                        val res = DesktopCloudSync.signIn(supaEmail, supaPass)
-                        supaBusy = false
-                        supaStatus = res.fold(onSuccess = { "Signed in and synced" }, onFailure = { it.message ?: "Sign-in failed" })
-                    }
-                },
-                enabled = !supaBusy,
-            )
-            RowAction(
-                "Sign Up",
-                onClick = {
-                    if (supaBusy || supaEmail.isBlank() || supaPass.isBlank()) return@RowAction
-                    supaBusy = true
-                    if (supaUrl.isNotBlank() && supaKey.isNotBlank()) DesktopCloudSync.configure(supaUrl, supaKey)
-                    scope.launch {
-                        val res = DesktopCloudSync.signUp(supaEmail, supaPass)
-                        supaBusy = false
-                        supaStatus = res.fold(
-                            onSuccess = { ok -> if (ok) "Account created and synced" else "Check your email to confirm, then sign in" },
-                            onFailure = { it.message ?: "Sign-up failed" },
-                        )
-                    }
-                },
-                enabled = !supaBusy,
-            )
-        }
-    }
-
-    IntegrationRow(
-        "Import Spotify / CSV Playlist",
-        when {
-            csvProgress != null && !csvProgress!!.finished -> "${csvProgress!!.done} / ${csvProgress!!.total}"
+            csvProgress != null && !csvProgress!!.finished -> "Matching ${csvProgress!!.done} / ${csvProgress!!.total}…"
             csvProgress?.finished == true && csvProgress?.error == null -> "Imported ${csvProgress!!.matched} songs"
-            else -> "CSV file"
+            else -> "Public link"
         },
-        tile = { Box(Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1DB954)), contentAlignment = Alignment.Center) { Icon(Glyph.Queue, null, tint = Color.White, modifier = Modifier.size(18.dp)) } },
-        detail = csvProgress?.error ?: "Import Exportify / TuneMyMusic / Soundiiz CSV playlists as permanent, editable, synced playlists.",
+        tile = { Box(Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1DB954)), contentAlignment = Alignment.Center) { Icon(Glyph.Link, null, tint = Color.White, modifier = Modifier.size(18.dp)) } },
+        detail = csvProgress?.error ?: csvProgress?.note ?: "Paste any public Spotify playlist link or URI (up to 100 tracks) or choose a CSV export below.",
     ) {
         RowAction("Choose CSV…", onClick = {
             val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Import Spotify / CSV Playlist", java.awt.FileDialog.LOAD).apply {
@@ -839,6 +760,12 @@ private fun ConnectedRows() {
                 DesktopCsvImport.importCsvFile(java.io.File(dir, file))
             }
         })
+    }
+    FieldRow("Spotify Link", spotifyLink, { spotifyLink = it }, placeholder = "https://open.spotify.com/playlist/…", inset = ICON_INSET)
+    Row(Modifier.padding(start = ICON_INSET, end = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RowAction("Import Link", onClick = {
+            if (spotifyLink.isNotBlank()) DesktopCsvImport.importSpotifyLink(spotifyLink)
+        }, enabled = spotifyLink.isNotBlank() && csvProgress?.finished != false)
     }
 
     val discord by DiscordPresence.enabled.collectAsState()

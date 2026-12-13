@@ -7,5 +7,5 @@ export const config = {
   extensionFirefoxUrl: import.meta.env.VITE_EXTENSION_FIREFOX_URL || `${import.meta.env.BASE_URL}downloads/opentune-extension-firefox.zip`,
   /** The version the zips above hold, for the "update available" notice. */
   extensionManifestUrl: import.meta.env.VITE_EXTENSION_MANIFEST_URL || `${import.meta.env.BASE_URL}downloads/extension.json`,
-  androidAppUrl: import.meta.env.VITE_ANDROID_APP_URL || 'https://github.com/justshivv/Opentune/releases/latest',
+  androidAppUrl: import.meta.env.VITE_ANDROID_APP_URL || 'https://github.com/al0k-commits/Open-Music/releases/latest',
 } as const;

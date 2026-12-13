@@ -49,7 +49,7 @@ export default function ConnectSettingsPage() {
   const qr = useMemo(() => (link ? renderSVG(link.app, { ecc: 'M', border: 0, pixelSize: 4, blackColor: '#000', whiteColor: '#fff' }) : null), [link]);
 
   const add = () => {
-    if (!joinGroup(paste)) return setError('That isn’t a devices link. Copy it from NepTune on your phone: Settings › Link a device › Your devices.');
+    if (!joinGroup(paste)) return setError('That isn’t a devices link. Copy it from OpenMusic on your phone: Settings › Link a device › Your devices.');
     setError('');
     setPaste('');
   };
@@ -91,7 +91,7 @@ export default function ConnectSettingsPage() {
           <div className="min-w-56 flex-1">
             <p className="type-body-emphasized text-primary">Scan this with your phone</p>
             <p className="mt-1 type-callout text-secondary">
-              With the phone’s camera, or in NepTune: Settings › Link a device › In your browser › Your devices › Scan a code.
+              With the phone’s camera, or in OpenMusic: Settings › Link a device › In your browser › Your devices › Scan a code.
             </p>
             <button className={`${secondary} mt-3 inline-flex items-center gap-2`} onClick={copy} disabled={!link}>
               {copied ? <Check size={16} /> : <Copy size={16} />}
@@ -103,7 +103,7 @@ export default function ConnectSettingsPage() {
         <h3 className={settingsUi.sectionHeader}>Or paste a link from your phone</h3>
         <section className={`${settingsUi.group} p-4`}>
           <div className="flex gap-2">
-            <input className={field} aria-label="Link from your phone" value={paste} placeholder="https://justshivv.github.io/Opentune/player/#/settings/devices?join=…" onChange={(e) => setPaste(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
+            <input className={field} aria-label="Link from your phone" value={paste} placeholder="https://al0k-commits.github.io/Open-Music/player/#/settings/devices?join=…" onChange={(e) => setPaste(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
             <button className={primary} onClick={add} disabled={!paste.trim()}>Add</button>
           </div>
           {error && <p className="mt-2 type-callout text-[var(--systemRed)]">{error}</p>}

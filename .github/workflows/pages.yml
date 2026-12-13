@@ -3,7 +3,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "web/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,29 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: "web/pnpm-lock.yaml"
+
+      - name: Install and build Web Player + Extension
+        working-directory: web
+        env:
+          OPENTUNE_WEB_BASE: /Open-Music/player/
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build:site
+
+      - name: Copy built Web Player into site/player
+        run: |
+          rm -rf site/player
+          mkdir -p site/player
+          cp -r web/app/dist/. site/player/
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

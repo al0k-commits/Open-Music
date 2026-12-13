@@ -85,6 +85,76 @@ private fun IconMark(icon: ImageVector, background: Color, foreground: Color, si
 }
 
 /**
+ * The primary OpenMusic Account card at the top of Settings -> Account.
+ */
+@Composable
+internal fun OpenMusicAccountHero(
+    signedIn: Boolean,
+    displayName: String?,
+    email: String?,
+    syncing: Boolean,
+    realtimeConnected: Boolean,
+    configured: Boolean,
+    onOpenAuth: () -> Unit,
+    onSyncNow: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    if (signedIn) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconMark(ImageVector.vectorResource(AppIcons.AccountCircle), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, 64.dp)
+                Column(Modifier.padding(start = 16.dp).weight(1f)) {
+                    Text(
+                        displayName?.ifBlank { null } ?: email?.substringBefore('@') ?: "OpenMusic Account",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    email?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    StatusLabel(
+                        when {
+                            syncing -> "Syncing…"
+                            realtimeConnected -> "Live sync active"
+                            else -> "OpenMusic Cloud connected"
+                        },
+                        Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ServiceAction(if (syncing) "Syncing…" else "Sync now", onClick = onSyncNow)
+                ServiceAction("Manage", onClick = onOpenAuth)
+                ServiceAction("Sign out", danger = true, onClick = onSignOut)
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            IconMark(ImageVector.vectorResource(AppIcons.AccountCircle), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, 56.dp)
+            Spacer(Modifier.height(14.dp))
+            Text("OpenMusic Account", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (configured) "Sign in or create an account to sync playlists, liked songs, settings, and history across Android, Windows, and iOS."
+                else "Configure your cloud server or sign in to sync across Windows, Android, and iOS.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Spacer(Modifier.height(18.dp))
+            Button(
+                onClick = onOpenAuth,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
+            ) { Text("Sign in / Create Account", style = MaterialTheme.typography.titleMedium) }
+        }
+    }
+}
+
+/**
  * The YouTube Music card's top. Signed in: the account in use, large, with the YouTube Music
  * mark on its photo. Signed out: what signing in gives you, and one clear button.
  */

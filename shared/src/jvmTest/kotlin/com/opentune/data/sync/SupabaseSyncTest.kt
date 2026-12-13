@@ -64,6 +64,18 @@ class SupabaseSyncTest {
                         200,
                         """[{"user_id":"u-1","video_id":"vid-2","title":"Liked","artist":"Singer","liked_at":90,"updated_at":95,"deleted":false}]""",
                     )
+                    url.contains("/rest/v1/user_profiles") -> SupabaseTransport.HttpResponse(
+                        200,
+                        """[{"user_id":"u-1","display_name":"Alok"}]""",
+                    )
+                    url.contains("/rest/v1/user_settings") -> SupabaseTransport.HttpResponse(
+                        200,
+                        """[{"user_id":"u-1","settings_json":{"theme_mode":"DARK","audio_quality":"HIGH","updated_at_ms":500}}]""",
+                    )
+                    url.contains("/rest/v1/play_history") -> SupabaseTransport.HttpResponse(
+                        200,
+                        """[{"id":"h-1","user_id":"u-1","track_id":"vid-1","title":"Song","artist":"Artist","played_at":"2026-12-13T10:00:00Z"}]""",
+                    )
                     else -> SupabaseTransport.HttpResponse(404, "{}")
                 }
             }
@@ -86,6 +98,10 @@ class SupabaseSyncTest {
         assertEquals("vid-1", snapshot.tracks.first().videoId)
         assertEquals(1, snapshot.likedSongs.size)
         assertEquals("vid-2", snapshot.likedSongs.first().videoId)
+        assertEquals("Alok", snapshot.profile?.displayName)
+        assertEquals("DARK", client.decodeSettingsPayload(snapshot.settings)?.themeMode)
+        assertEquals(1, snapshot.playHistory.size)
+        assertEquals("vid-1", snapshot.playHistory.first().trackId)
     }
 
     @Test

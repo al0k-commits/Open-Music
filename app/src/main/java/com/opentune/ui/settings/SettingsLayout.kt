@@ -25,7 +25,7 @@ internal val FOLDED_GROUPS = mapOf(
 )
 
 /** Subsections drawn as a card with no heading over it: the page's title already says what it is. */
-internal val UNLABELLED_GROUPS = setOf("YouTube Music", "Updates")
+internal val UNLABELLED_GROUPS = setOf("OpenMusic Account", "Updates")
 
 /** Subsections whose settings sit side by side in one row instead of stacked: the two developers. */
 internal val SIDE_BY_SIDE_GROUPS = setOf("Developers")
@@ -35,8 +35,8 @@ internal val MAIN_PAGE_ONLY = setOf("Audio sources")
 
 /** A short line under a subsection's card, saying what it's for. */
 internal val GROUP_NOTES = mapOf(
-    "YouTube Music" to "A Google account can have Personal and Brand profiles. Each has its own library, likes and history.",
-    "Connected services" to "Each one is optional. Spotify brings over your playlists; songs still play through OpenMusic's own sources.",
+    "OpenMusic Account" to "Sync your playlists, liked songs, settings, and listening history across Android, Windows, and iOS.",
+    "Connected services" to "Each one is optional — OpenMusic streams without a Google or Spotify account.",
 )
 
 /**
@@ -49,11 +49,11 @@ internal val GROUP_NOTES = mapOf(
  */
 internal val SETTINGS_CATEGORIES = listOf(
     SettingsCategory(
-        "account", "Account & integrations", "YouTube Music, Spotify, Telegram, scrobbling, Discord and your other devices", AppIcons.Person,
+        "account", "Account & integrations", "OpenMusic Account, YouTube Music, Spotify, Telegram, scrobbling, Discord and your other devices", AppIcons.Person,
         listOf(
-            "YouTube Music" to listOf("YouTube Music account", "Listen as", "Add another account", "Sign out"),
-            "Connected services" to listOf("Spotify account", "Spotify", "Cloud Sync", "Show on Discord", "Last.fm scrobbling", "ListenBrainz", "Music server", "Telegram"),
-            "Import data" to listOf("Amazon Music"),
+            "OpenMusic Account" to listOf("OpenMusic Account"),
+            "Connected services" to listOf("YouTube Music account", "Listen as", "Add another account", "Sign out", "Spotify account", "Spotify", "Show on Discord", "Last.fm scrobbling", "ListenBrainz", "Music server", "Telegram"),
+            "Import data" to listOf("Import Spotify playlist", "Amazon Music"),
             "Other devices" to listOf("Your devices", "Link a device"),
             "Links" to listOf("Open YouTube Music links"),
         ),

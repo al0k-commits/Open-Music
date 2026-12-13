@@ -12,13 +12,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -54,10 +53,14 @@ class SupabaseSyncClient(
         return parseSession(res)
     }
 
-    suspend fun signUp(email: String, password: String): SupabaseSession? {
+    suspend fun signUp(email: String, password: String, displayName: String? = null): SupabaseSession? {
+        val cleanName = displayName?.trim()?.takeIf { it.isNotEmpty() }
         val body = buildJsonObject {
             put("email", email.trim())
             put("password", password)
+            if (cleanName != null) {
+                put("data", buildJsonObject { put("display_name", cleanName) })
+            }
         }.toString()
         val res = transport.request(
             method = "POST",
@@ -70,7 +73,6 @@ class SupabaseSyncClient(
         }
         val parsed = json.decodeFromString(AuthTokenResponse.serializer(), res.body)
         if (parsed.accessToken == null || parsed.refreshToken == null || parsed.user == null) {
-            // Email confirmation enabled on project: caller should inform user to verify email.
             return null
         }
         return SupabaseSession(
@@ -129,10 +131,46 @@ class SupabaseSyncClient(
             requireSuccess(res)
             json.decodeFromString<List<CloudLikedSong>>(res.body)
         }
+        val profileDef = async {
+            runCatching {
+                val res = transport.request(
+                    "GET",
+                    "${config.normalizedUrl}/rest/v1/user_profiles?user_id=eq.$uid&select=*&limit=1",
+                    headers,
+                )
+                if (!res.isSuccessful) return@runCatching null
+                json.decodeFromString<List<CloudUserProfile>>(res.body).firstOrNull()
+            }.getOrNull()
+        }
+        val settingsDef = async {
+            runCatching {
+                val res = transport.request(
+                    "GET",
+                    "${config.normalizedUrl}/rest/v1/user_settings?user_id=eq.$uid&select=*&limit=1",
+                    headers,
+                )
+                if (!res.isSuccessful) return@runCatching null
+                json.decodeFromString<List<CloudUserSettings>>(res.body).firstOrNull()
+            }.getOrNull()
+        }
+        val historyDef = async {
+            runCatching {
+                val res = transport.request(
+                    "GET",
+                    "${config.normalizedUrl}/rest/v1/play_history?user_id=eq.$uid&select=*&order=played_at.desc&limit=500",
+                    headers,
+                )
+                if (!res.isSuccessful) return@runCatching emptyList()
+                json.decodeFromString<List<CloudPlayHistoryEntry>>(res.body)
+            }.getOrDefault(emptyList())
+        }
         CloudLibrarySnapshot(
             playlists = playlistsDef.await(),
             tracks = tracksDef.await(),
             likedSongs = likedDef.await(),
+            profile = profileDef.await(),
+            settings = settingsDef.await(),
+            playHistory = historyDef.await(),
         )
     }
 
@@ -207,6 +245,50 @@ class SupabaseSyncClient(
         requireSuccess(res)
     }
 
+    suspend fun upsertProfile(session: SupabaseSession, displayName: String?, avatarUrl: String? = null) {
+        val payload = CloudUserProfile(
+            userId = session.user.id,
+            displayName = displayName?.trim()?.takeIf { it.isNotEmpty() },
+            avatarUrl = avatarUrl,
+        )
+        val res = transport.request(
+            method = "POST",
+            url = "${config.normalizedUrl}/rest/v1/user_profiles?on_conflict=user_id",
+            headers = authHeaders(session, prefer = "resolution=merge-duplicates,return=minimal"),
+            body = json.encodeToString(listOf(payload)),
+        )
+        requireSuccess(res)
+    }
+
+    suspend fun upsertSettings(session: SupabaseSession, settings: CloudSettingsPayload) {
+        val obj = json.encodeToJsonElement(settings).jsonObject
+        val row = CloudUserSettings(userId = session.user.id, settingsJson = obj)
+        val res = transport.request(
+            method = "POST",
+            url = "${config.normalizedUrl}/rest/v1/user_settings?on_conflict=user_id",
+            headers = authHeaders(session, prefer = "resolution=merge-duplicates,return=minimal"),
+            body = json.encodeToString(listOf(row)),
+        )
+        requireSuccess(res)
+    }
+
+    fun decodeSettingsPayload(settings: CloudUserSettings?): CloudSettingsPayload? {
+        val raw = settings?.settingsJson ?: return null
+        return runCatching { json.decodeFromJsonElement<CloudSettingsPayload>(raw) }.getOrNull()
+    }
+
+    suspend fun upsertPlayHistory(session: SupabaseSession, entries: List<CloudPlayHistoryEntry>) {
+        if (entries.isEmpty()) return
+        val capped = entries.take(500).map { it.copy(id = null, userId = session.user.id) }
+        val res = transport.request(
+            method = "POST",
+            url = "${config.normalizedUrl}/rest/v1/play_history?on_conflict=user_id,track_id,played_at",
+            headers = authHeaders(session, prefer = "resolution=ignore-duplicates,return=minimal"),
+            body = json.encodeToString(capped),
+        )
+        requireSuccess(res)
+    }
+
     // ---- Phoenix Realtime WebSocket (/realtime/v1) -------------------------------
 
     fun connectRealtime(
@@ -268,7 +350,7 @@ class SupabaseSyncClient(
     internal fun buildJoinPayload(userId: String, accessToken: String, ref: String): String {
         val filter = "user_id=eq.$userId"
         val changes = buildJsonArray {
-            for (table in listOf("playlists", "playlist_tracks", "liked_songs")) {
+            for (table in listOf("playlists", "playlist_tracks", "liked_songs", "user_profiles", "user_settings", "play_history")) {
                 add(buildJsonObject {
                     put("event", "*")
                     put("schema", "public")
@@ -311,6 +393,18 @@ class SupabaseSyncClient(
             "liked_songs" -> CloudRealtimeEvent.LikedChanged(
                 eventType,
                 recordEl?.takeIf { it is JsonObject }?.let { json.decodeFromJsonElement<CloudLikedSong>(it) },
+            )
+            "user_profiles" -> CloudRealtimeEvent.ProfileChanged(
+                eventType,
+                recordEl?.takeIf { it is JsonObject }?.let { json.decodeFromJsonElement<CloudUserProfile>(it) },
+            )
+            "user_settings" -> CloudRealtimeEvent.SettingsChanged(
+                eventType,
+                recordEl?.takeIf { it is JsonObject }?.let { json.decodeFromJsonElement<CloudUserSettings>(it) },
+            )
+            "play_history" -> CloudRealtimeEvent.HistoryChanged(
+                eventType,
+                recordEl?.takeIf { it is JsonObject }?.let { json.decodeFromJsonElement<CloudPlayHistoryEntry>(it) },
             )
             else -> null
         }

@@ -1,13 +1,10 @@
 import markSvg from '@/assets/logo-mark.svg?raw';
 
-// OpenTune's mark, the same file the desktop app ships: the white wave on its black tile.
-const markup = markSvg.replace(/width="\d+" height="\d+"/, 'width="100%" height="100%"');
-// The wave alone, without the tile, in currentColor so it follows the text colour it sits in.
-// The tile leaves room around the wave, so the bare wave is drawn from a square box around it.
+const markup = markSvg.replace('<svg ', '<svg width="100%" height="100%" ');
 const bareMarkup = markup
-  .replace(/<rect[^>]*\/>/, '')
-  .replace(/fill="#fff"/, 'fill="currentColor"')
-  .replace(/viewBox="[^"]*"/, 'viewBox="17 17 74 74"');
+  .replace(/<rect width="108" height="108"[^>]*\/>/, '')
+  .replace(/fill="url\(#om-wave\)"/, 'fill="currentColor"')
+  .replace(/viewBox="[^"]*"/, 'viewBox="17 24 74 60"');
 
 export function LogoMark({ size = 20, className, bare = false }: { size?: number; className?: string; bare?: boolean }) {
   return (

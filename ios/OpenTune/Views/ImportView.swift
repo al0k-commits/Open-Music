@@ -80,6 +80,7 @@ final class PlaylistImporter: ObservableObject {
                 progress?.error = "None of the songs were found on YouTube Music"
             } else {
                 progress?.playlistId = library.createPlaylist(name, songs: found.compactMap { $0 })
+                await library.syncCloudNow()
             }
             progress?.finished = true
             task = nil
@@ -99,6 +100,9 @@ struct ImportView: View {
     let open: (String) -> Void
     @State private var picking = false
     @State private var problem: String?
+    @State private var spotifyLink = ""
+    @State private var loadingLink = false
+    @State private var linkNote: String?
 
     var body: some View {
         NavigationStack {
@@ -123,18 +127,53 @@ struct ImportView: View {
     private var start: some View {
         List {
             Section {
-                Text("Bring a Spotify playlist or your Liked Songs over. Each song is found on YouTube Music and saved as a playlist on this phone. Nothing streams from Spotify.")
+                Text("Paste a public Spotify playlist link (up to 100 tracks) or import a CSV export. Each song is matched on YouTube Music and saved as a permanent, editable OpenMusic playlist.")
                     .font(.subheadline).foregroundStyle(Theme.subtle)
             }
-            Section("1. Export from Spotify") {
+            Section("Import Spotify Playlist by Link") {
+                TextField("https://open.spotify.com/playlist/…", text: $spotifyLink)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button {
+                    importFromSpotifyLink()
+                } label: {
+                    if loadingLink {
+                        HStack { ProgressView(); Text("Reading Spotify playlist…") }
+                    } else {
+                        Label("Import from Link", systemImage: "link")
+                    }
+                }
+                .disabled(loadingLink || spotifyLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if let linkNote {
+                    Text(linkNote).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Section("Or Export as CSV (100+ tracks or private)") {
                 Link(destination: URL(string: "https://exportify.app")!) {
                     Label("Open Exportify", systemImage: "safari")
                 }
-                Text("Sign in with Spotify there and tap Export next to a playlist. The CSV file is saved to Files. A CSV from TuneMyMusic, Soundiiz and similar works too.")
+                Text("Sign in with Spotify there and tap Export next to a playlist, then choose the CSV file below.")
                     .font(.footnote).foregroundStyle(Theme.subtle)
-            }
-            Section("2. Import it") {
                 Button { picking = true } label: { Label("Choose CSV file", systemImage: "doc.text") }
+            }
+        }
+    }
+
+    private func importFromSpotifyLink() {
+        let input = spotifyLink
+        loadingLink = true
+        linkNote = nil
+        Task {
+            do {
+                let parsed = try await SpotifyLinkParser.fetchPublicPlaylist(input)
+                if parsed.hasMoreThan100 {
+                    linkNote = "Spotify link preview supports up to 100 tracks (\(parsed.totalCount) total). Use CSV Import for the full playlist."
+                }
+                loadingLink = false
+                importer.start(name: parsed.name, tracks: parsed.tracks, library: library)
+            } catch {
+                loadingLink = false
+                problem = error.localizedDescription
             }
         }
     }

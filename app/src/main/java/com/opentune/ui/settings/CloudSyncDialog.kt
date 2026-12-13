@@ -34,6 +34,7 @@ internal fun CloudSyncDialog(onDismiss: () -> Unit) {
     var url by remember { mutableStateOf("") }
     var anonKey by remember { mutableStateOf("") }
     var advanced by remember { mutableStateOf(false) }
+    var displayName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -41,7 +42,7 @@ internal fun CloudSyncDialog(onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Cloud Sync (Supabase)") },
+        title = { Text("OpenMusic Account") },
         text = {
             Column(
                 modifier = Modifier
@@ -51,10 +52,10 @@ internal fun CloudSyncDialog(onDismiss: () -> Unit) {
             ) {
                 Text(
                     when {
-                        state.signedIn && state.realtimeConnected -> "Connected · Live sync active (${state.email ?: "signed in"})"
-                        state.signedIn -> "Signed in as ${state.email ?: "account"}"
-                        state.configured -> "Cloud Sync server: Configured · Sign in to sync playlists and liked songs"
-                        else -> "This build has no Cloud Sync server. Set a custom one below to sync across Windows, Android, and iOS."
+                        state.signedIn && state.realtimeConnected -> "Connected · Live sync active (${state.displayName ?: state.email ?: "signed in"})"
+                        state.signedIn -> "Signed in as ${state.displayName ?: state.email ?: "account"}"
+                        state.configured -> "Sign in or create an OpenMusic account to sync playlists, liked songs, settings, and history."
+                        else -> "This build has no OpenMusic Cloud server. Configure a custom Supabase server below."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -112,6 +113,13 @@ internal fun CloudSyncDialog(onDismiss: () -> Unit) {
                     }
                 } else {
                     OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { displayName = it },
+                        label = { Text("Display name (for new accounts)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
                         value = email,
                         onValueChange = { email = it },
                         label = { Text("Email") },
@@ -152,7 +160,7 @@ internal fun CloudSyncDialog(onDismiss: () -> Unit) {
                                 statusNote = null
                                 if (url.isNotBlank() && anonKey.isNotBlank()) CloudSync.configure(url, anonKey)
                                 scope.launch {
-                                    val res = CloudSync.signUp(email, password)
+                                    val res = CloudSync.signUp(email, password, displayName)
                                     busy = false
                                     statusNote = res.fold(
                                         onSuccess = { signedInNow ->

@@ -53,13 +53,95 @@ internal fun AccountSection(integrations: @Composable () -> Unit) {
     val signedIn by AccountStore.signedIn.collectAsState()
     val account by AccountStore.account.collectAsState()
     val accounts by AccountStore.accounts.collectAsState()
+    val cloud by DesktopCloudSync.state.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var signingIn by remember { mutableStateOf(false) }
+    var advanced by remember { mutableStateOf(false) }
+    var supaUrl by remember { mutableStateOf("") }
+    var supaKey by remember { mutableStateOf("") }
+    var supaName by remember { mutableStateOf("") }
+    var supaEmail by remember { mutableStateOf("") }
+    var supaPass by remember { mutableStateOf("") }
+    var supaStatus by remember { mutableStateOf<String?>(null) }
+    var supaBusy by remember { mutableStateOf(false) }
+
     if (signingIn) SignInWithPhone { signingIn = false }
     Sections("Accounts & integrations") {
+        CardHeading("OpenMusic Account")
+        RowsCard {
+            IntegrationRow(
+                "OpenMusic Account",
+                when {
+                    cloud.syncing -> "Syncing…"
+                    cloud.signedIn && cloud.realtimeConnected -> "Live (${cloud.displayName ?: cloud.email ?: "signed in"})"
+                    cloud.signedIn -> "Signed in (${cloud.displayName ?: cloud.email ?: ""})"
+                    cloud.configured -> "Ready to sign in"
+                    else -> "Not configured"
+                },
+                tile = { IconTile(Glyph.Account, Color(0xFF3ECF8E)) },
+                detail = supaStatus ?: cloud.error ?: "Sync playlists, liked songs, settings, and listening history across Windows, Android, and iOS.",
+            ) {
+                if (cloud.signedIn) {
+                    RowAction(if (cloud.syncing) "Syncing…" else "Sync now", onClick = { if (!cloud.syncing) DesktopCloudSync.syncNow() }, enabled = !cloud.syncing)
+                    RowAction("Sign out", onClick = { DesktopCloudSync.signOut(); supaStatus = "Signed out" })
+                }
+            }
+            if (!cloud.signedIn) {
+                FieldRow("Display Name", supaName, { supaName = it }, placeholder = "Your name (for new accounts)", inset = ICON_INSET)
+                FieldRow("Email", supaEmail, { supaEmail = it }, placeholder = "you@example.com", inset = ICON_INSET)
+                FieldRow("Password", supaPass, { supaPass = it }, placeholder = "Password", secret = true, inset = ICON_INSET)
+                Row(Modifier.padding(start = ICON_INSET, end = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RowAction(
+                        if (supaBusy) "Signing in…" else "Sign In",
+                        onClick = {
+                            if (supaBusy || supaEmail.isBlank() || supaPass.isBlank()) return@RowAction
+                            supaBusy = true
+                            if (supaUrl.isNotBlank() && supaKey.isNotBlank()) DesktopCloudSync.configure(supaUrl, supaKey)
+                            scope.launch {
+                                val res = DesktopCloudSync.signIn(supaEmail, supaPass)
+                                supaBusy = false
+                                supaStatus = res.fold(onSuccess = { "Signed in and synced" }, onFailure = { it.message ?: "Sign-in failed" })
+                            }
+                        },
+                        enabled = !supaBusy,
+                    )
+                    RowAction(
+                        "Create Account",
+                        onClick = {
+                            if (supaBusy || supaEmail.isBlank() || supaPass.isBlank()) return@RowAction
+                            supaBusy = true
+                            if (supaUrl.isNotBlank() && supaKey.isNotBlank()) DesktopCloudSync.configure(supaUrl, supaKey)
+                            scope.launch {
+                                val res = DesktopCloudSync.signUp(supaEmail, supaPass, supaName)
+                                supaBusy = false
+                                supaStatus = res.fold(
+                                    onSuccess = { ok -> if (ok) "Account created and synced" else "Check your email to confirm, then sign in" },
+                                    onFailure = { it.message ?: "Sign-up failed" },
+                                )
+                            }
+                        },
+                        enabled = !supaBusy,
+                    )
+                    RowAction(if (advanced) "Hide server" else "Custom server (advanced)", onClick = { advanced = !advanced })
+                }
+                if (advanced) {
+                    FieldRow("SUPABASE_URL", supaUrl, { supaUrl = it }, placeholder = "https://your-project.supabase.co", inset = ICON_INSET)
+                    FieldRow("SUPABASE_ANON_KEY", supaKey, { supaKey = it }, placeholder = "Supabase anon key", secret = true, inset = ICON_INSET)
+                    Row(Modifier.padding(start = ICON_INSET, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RowAction("Save Custom Server", onClick = {
+                            DesktopCloudSync.configure(supaUrl, supaKey)
+                            supaStatus = "Saved custom server"
+                        }, enabled = supaUrl.isNotBlank() && supaKey.isNotBlank())
+                    }
+                }
+            }
+        }
+        CardHeading("Connected services")
         RowsCard {
             IntegrationRow(
                 "YouTube Music", if (signedIn) "Signed in" else "Not signed in",
                 tile = { YouTubeMusicTile() },
+                detail = if (signedIn) null else "Optional — OpenMusic streams without a Google account",
             ) {
                 if (signedIn) LiveDot() else KeyPill("Sign in with your phone", { signingIn = true })
             }
@@ -93,8 +175,8 @@ internal fun AccountSection(integrations: @Composable () -> Unit) {
             }
         }
         CardFooter(
-            if (signedIn) "Home, search and the mixes are your account's own."
-            else "Sign in to have Home, mixes and suggestions made for you, from your YouTube Music account. Your phone signs this computer in: no password is typed here.",
+            if (signedIn) "Home, search and the mixes are your YouTube Music account's own."
+            else "Optional — OpenMusic streams without a Google account. Connect YouTube Music with your phone if you want your YouTube Music library.",
         )
         CardHeading("Integrations")
         RowsCard(content = integrations)

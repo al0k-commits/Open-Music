@@ -90,6 +90,7 @@ object PlaylistImport {
                 }
                 // With several, "Open" goes to Library's list rather than the last one.
                 _progress.update { it?.copy(name = title, playlistId = lastId.takeIf { lists.size == 1 }, finished = true) }
+                com.opentune.data.library.CloudSync.syncNow()
             } catch (e: CancellationException) {
                 _progress.update { it?.copy(finished = true, error = "Cancelled") }
                 throw e

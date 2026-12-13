@@ -979,10 +979,31 @@ private fun settingsSections(
         Section(
             "Account",
             listOfNotNull(
-                Entry("YouTube Music account", "sign in login google profile switch add youtube") {
+                Entry("OpenMusic Account", "openmusic account supabase cloud sync sign in create account profile settings history cross device realtime") {
+                    val cloudState by com.opentune.data.library.CloudSync.state.collectAsState()
+                    var showCloudDialog by remember { mutableStateOf(false) }
+                    if (showCloudDialog) CloudSyncDialog(onDismiss = { showCloudDialog = false })
+                    OpenMusicAccountHero(
+                        signedIn = cloudState.signedIn,
+                        displayName = cloudState.displayName,
+                        email = cloudState.email,
+                        syncing = cloudState.syncing,
+                        realtimeConnected = cloudState.realtimeConnected,
+                        configured = cloudState.configured,
+                        onOpenAuth = { showCloudDialog = true },
+                        onSyncNow = { if (!cloudState.syncing) com.opentune.data.library.CloudSync.syncNow() },
+                        onSignOut = { com.opentune.data.library.CloudSync.signOut() },
+                    )
+                },
+                Entry("YouTube Music account", "sign in login google profile switch add youtube optional") {
                     val active = accounts.firstOrNull { it.active }
-                    if (signedIn && active != null) YouTubeMusicHero(active.name, active.email, active.thumbnailUrl, onSignIn)
-                    else YouTubeMusicHero(null, null, null, onSignIn)
+                    ServiceRow(
+                        ServiceKind.YouTubeMusic, "YouTube Music",
+                        connectedAs = if (signedIn && active != null) (active.name.ifBlank { active.email ?: "Signed in" }) else null,
+                        detail = if (signedIn) "Connected for YouTube Music playlists and history" else "Optional — OpenMusic streams without a Google account",
+                        onClick = onSignIn,
+                        trailing = { ServicePill(if (signedIn) "Manage" else "Sign in", onSignIn) },
+                    )
                 },
                 if (signedIn) {
                     Entry("Listen as", "listen as brand channel profile personal switch identity library") {
@@ -1022,30 +1043,6 @@ private fun settingsSections(
                         chevron = false,
                     )
                 },
-                Entry("Cloud Sync", "supabase cloud sync playlists liked songs cross device realtime") {
-                    val cloudState by com.opentune.data.library.CloudSync.state.collectAsState()
-                    var showCloudDialog by remember { mutableStateOf(false) }
-                    if (showCloudDialog) CloudSyncDialog(onDismiss = { showCloudDialog = false })
-                    ServiceRow(
-                        ServiceKind.Devices, "Cloud Sync",
-                        connectedAs = if (cloudState.signedIn) (cloudState.email ?: "Signed in") else null,
-                        detail = when {
-                            cloudState.syncing -> "Syncing playlists and liked songs…"
-                            cloudState.signedIn && cloudState.realtimeConnected -> "Live sync active across Windows, Android, and iOS"
-                            cloudState.signedIn -> "Signed in · Tap to manage or sync now"
-                            cloudState.configured -> "Configured · Sign in to sync across devices"
-                            else -> "Configure Supabase URL & Key to sync playlists and liked songs"
-                        },
-                        onClick = { showCloudDialog = true },
-                        actions = if (cloudState.signedIn) listOf(
-                            ServiceAction(if (cloudState.syncing) "Syncing…" else "Sync now") {
-                                if (!cloudState.syncing) com.opentune.data.library.CloudSync.syncNow()
-                            },
-                            ServiceAction("Sign out", danger = true) { com.opentune.data.library.CloudSync.signOut() },
-                        ) else emptyList(),
-                        chevron = true,
-                    )
-                },
                 Entry("Link a device", "tv television web browser computer cast speaker chromecast watch wear together qr pairing sign in with your phone platforms") {
                     NavRow("Link a device", onOpenDevices, summary = "Sign in your TV, the web player, speakers and more", leading = { ServiceMark(ServiceKind.Devices) })
                 },
@@ -1081,6 +1078,16 @@ private fun settingsSections(
         Section(
             "Import data",
             listOf(
+                Entry("Import Spotify playlist", "spotify link url uri import playlist permanent editable") {
+                    ServiceRow(
+                        ServiceKind.Spotify, "Import Spotify Playlist by Link",
+                        connectedAs = null,
+                        detail = "Paste any public Spotify playlist link or CSV export",
+                        onClick = onOpenSpotify,
+                        trailing = { ServicePill("Import", onOpenSpotify) },
+                        chevron = false,
+                    )
+                },
                 Entry("Amazon Music", "amazon music import history saved songs followed artists playlists metadata personal data backup zip") {
                     ServiceRow(
                         ServiceKind.AmazonMusic, "Amazon Music",
