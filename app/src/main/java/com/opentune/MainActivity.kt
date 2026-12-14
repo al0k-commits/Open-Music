@@ -2,9 +2,11 @@ package com.opentune
 
 import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
+import android.app.SearchManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -289,7 +291,39 @@ class MainActivity : ComponentActivity(), PipHost {
     }
 
     private fun receive(intent: Intent?) {
+        if (voiceRequest(intent)?.let(::playVoice) == true) return
         if (!com.opentune.ui.account.PairingLinks.receive(intent)) Links.receive(intent)
+    }
+
+    /** What the Assistant asked for, from "play … on OpenMusic". */
+    private data class VoiceRequest(val query: String, val focus: String?)
+
+    private fun voiceRequest(intent: Intent?): VoiceRequest? {
+        if (intent == null || intent.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return null
+        return VoiceRequest(
+            query = intent.getStringExtra(SearchManager.QUERY).orEmpty().trim(),
+            focus = intent.getStringExtra(MediaStore.EXTRA_MEDIA_FOCUS),
+        )
+    }
+
+    /**
+     * Plays what the Assistant asked for at once, without waiting for a screen:
+     * the phone's own lists first (Liked songs, a playlist by name, a song it
+     * knows) and YouTube Music after. A blank request resumes the last queue, or
+     * the liked songs when there is no queue to resume.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun playVoice(request: VoiceRequest): Boolean {
+        lifecycleScope.launch {
+            val songs = runCatching {
+                com.opentune.playback.CarLibrary(this@MainActivity).voiceQueue(request.query, request.focus)
+            }.getOrDefault(emptyList())
+            com.opentune.playback.PlaySongs.play(this@MainActivity, songs)
+            if (songs.isEmpty() && request.query.isNotBlank()) {
+                com.opentune.data.Pills.error(com.opentune.i18n.Tr.f("Nothing found for \"{0}\"", request.query))
+            }
+        }
+        return true
     }
 
     /**

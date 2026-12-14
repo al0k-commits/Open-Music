@@ -39,6 +39,18 @@ internal fun CloudSyncDialog(onDismiss: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var statusNote by remember { mutableStateOf<String?>(null) }
+    var otp by remember { mutableStateOf("") }
+    var resendAt by remember { mutableStateOf(0L) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    if (state.needsOtp) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            while (true) {
+                now = System.currentTimeMillis()
+                kotlinx.coroutines.delay(1_000)
+            }
+        }
+    }
+    val resendIn = ((resendAt - now) / 1_000).coerceAtLeast(0)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -109,6 +121,79 @@ internal fun CloudSyncDialog(onDismiss: () -> Unit) {
                             modifier = Modifier.weight(1f),
                         ) {
                             Text("Sign Out")
+                        }
+                    }
+                } else if (state.needsOtp) {
+                    // Supabase mailed a 6-digit code: confirm it here, inline.
+                    Text(
+                        "Verify your email",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        "We emailed a 6-digit code to ${state.pendingEmail ?: state.email ?: email}. Enter it to finish signing in.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = otp,
+                        onValueChange = { entered -> otp = entered.filter { it.isDigit() }.take(6) },
+                        label = { Text("6-digit code") },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            busy = true
+                            statusNote = null
+                            scope.launch {
+                                val res = CloudSync.verifyEmail(state.pendingEmail ?: email, otp)
+                                busy = false
+                                statusNote = res.fold(
+                                    onSuccess = { "Email verified and synced" },
+                                    onFailure = { it.message ?: "Invalid or expired code" },
+                                )
+                            }
+                        },
+                        enabled = !busy && otp.length == 6,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (busy) "Verifying…" else "Verify & Sign In")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = {
+                                busy = true
+                                statusNote = null
+                                scope.launch {
+                                    val res = CloudSync.resendOtp(state.pendingEmail ?: email)
+                                    busy = false
+                                    res.fold(
+                                        onSuccess = {
+                                            resendAt = System.currentTimeMillis() + 60_000
+                                            statusNote = "New code sent"
+                                        },
+                                        onFailure = { statusNote = it.message ?: "Couldn't resend the code" },
+                                    )
+                                }
+                            },
+                            enabled = !busy && resendIn == 0L,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(if (resendIn > 0L) "Resend in ${resendIn}s" else "Resend code")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                otp = ""
+                                statusNote = null
+                                CloudSync.backFromOtp()
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Change email")
                         }
                     }
                 } else {

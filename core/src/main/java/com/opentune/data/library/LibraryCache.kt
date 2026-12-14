@@ -7,6 +7,8 @@ import com.opentune.data.innertube.InnertubeParser
 import com.opentune.data.model.ShelfItem
 import com.opentune.data.settings.AppSettings
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -281,7 +283,9 @@ object LibraryCache {
     private fun write(file: File, value: String): Boolean = runCatching {
         val tmp = File(file.path + ".tmp")
         tmp.writeText(value)
-        check(tmp.renameTo(file))
+        // renameTo can't replace an existing file on Windows; a page kept
+        // here is updated in place, not only written the first time.
+        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }.isSuccess
     private fun hash(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 }

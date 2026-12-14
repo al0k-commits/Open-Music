@@ -146,4 +146,128 @@ class SupabaseSyncTest {
         assertNotNull(tc.record)
         assertEquals("vid-9", tc.record?.videoId)
     }
+
+    /** A transport that records what was asked and answers from [answer]. */
+    private class StubTransport(private val answer: (String, String) -> SupabaseTransport.HttpResponse) : SupabaseTransport {
+        val calls = mutableListOf<Pair<String, String>>()
+        override suspend fun request(method: String, url: String, headers: Map<String, String>, body: String?): SupabaseTransport.HttpResponse {
+            calls += method to url
+            return answer(url, body.orEmpty())
+        }
+
+        override fun connectWebSocket(url: String, headers: Map<String, String>, listener: SupabaseTransport.WebSocketListener) =
+            object : SupabaseTransport.WebSocketConnection {
+                override fun send(text: String) = true
+                override fun close(code: Int, reason: String) = Unit
+            }
+    }
+
+    @Test
+    fun signUpWithoutSessionAsksForTheEmailedCode() = runBlocking {
+        val transport = StubTransport { url, _ ->
+            when {
+                url.endsWith("/auth/v1/signup") -> SupabaseTransport.HttpResponse(
+                    200,
+                    """{"user":{"id":"u-2","email":"new@b.com"}}""",
+                )
+                else -> SupabaseTransport.HttpResponse(404, "{}")
+            }
+        }
+        val client = SupabaseSyncClient(SupabaseConfig("https://proj.supabase.co", "anon"), transport)
+        val result = client.signUp("new@b.com", "secret", "Alok")
+        assertTrue(result is SignUpResult.NeedsEmailConfirmation)
+        assertEquals("new@b.com", (result as SignUpResult.NeedsEmailConfirmation).email)
+    }
+
+    @Test
+    fun signUpWithSessionSignsStraightIn() = runBlocking {
+        val transport = StubTransport { _, _ ->
+            SupabaseTransport.HttpResponse(
+                200,
+                """{"access_token":"jwt-2","refresh_token":"ref-2","expires_in":3600,"user":{"id":"u-3","email":"done@b.com"}}""",
+            )
+        }
+        val client = SupabaseSyncClient(SupabaseConfig("https://proj.supabase.co", "anon"), transport)
+        val result = client.signUp("done@b.com", "secret")
+        assertTrue(result is SignUpResult.SignedIn)
+        assertEquals("u-3", (result as SignUpResult.SignedIn).session.user.id)
+    }
+
+    @Test
+    fun verifyPostsTheSixDigitCodeAndReturnsASession() = runBlocking {
+        val transport = StubTransport { url, body ->
+            when {
+                url.endsWith("/auth/v1/verify") -> SupabaseTransport.HttpResponse(
+                    200,
+                    """{"access_token":"jwt-3","refresh_token":"ref-3","expires_in":3600,"user":{"id":"u-4","email":"new@b.com"}}""",
+                )
+                else -> SupabaseTransport.HttpResponse(404, "{}")
+            }
+        }
+        val client = SupabaseSyncClient(SupabaseConfig("https://proj.supabase.co", "anon"), transport)
+        val session = client.verifyEmailOtp("new@b.com", " 123456 ")
+        assertEquals("u-4", session.user.id)
+        assertEquals("/auth/v1/verify", transport.calls.first().second.substringAfter("proj.supabase.co"))
+        assertTrue(transport.calls.isNotEmpty())
+    }
+
+    @Test
+    fun verifyRetriesWithEmailTypeWhenSignupIsRefused() = runBlocking {
+        var verifies = 0
+        val transport = StubTransport { url, body ->
+            when {
+                url.endsWith("/auth/v1/verify") -> {
+                    verifies++
+                    if (body.contains("\"type\":\"signup\"")) {
+                        SupabaseTransport.HttpResponse(400, """{"error":"invalid type"}""")
+                    } else {
+                        SupabaseTransport.HttpResponse(
+                            200,
+                            """{"access_token":"jwt-4","refresh_token":"ref-4","expires_in":3600,"user":{"id":"u-5","email":"new@b.com"}}""",
+                        )
+                    }
+                }
+                else -> SupabaseTransport.HttpResponse(404, "{}")
+            }
+        }
+        val client = SupabaseSyncClient(SupabaseConfig("https://proj.supabase.co", "anon"), transport)
+        val session = client.verifyEmailOtp("new@b.com", "654321")
+        assertEquals("u-5", session.user.id)
+        assertEquals(2, verifies)
+    }
+
+    @Test
+    fun aWrongCodeSaysSoPlainly() = runBlocking {
+        val transport = StubTransport { url, _ ->
+            if (url.endsWith("/auth/v1/verify")) SupabaseTransport.HttpResponse(403, """{"error":"token expired"}""")
+            else SupabaseTransport.HttpResponse(404, "{}")
+        }
+        val client = SupabaseSyncClient(SupabaseConfig("https://proj.supabase.co", "anon"), transport)
+        val failure = runCatching { client.verifyEmailOtp("new@b.com", "000000") }.exceptionOrNull()
+        assertTrue(failure is SupabaseException)
+        assertEquals(INVALID_CODE_MESSAGE, (failure as SupabaseException).message?.removePrefix("Supabase (403): "))
+    }
+
+    @Test
+    fun resendAsksForAnotherSignUpCode() = runBlocking {
+        val transport = StubTransport { _, _ -> SupabaseTransport.HttpResponse(200, "{}") }
+        val client = SupabaseSyncClient(SupabaseConfig("https://proj.supabase.co", "anon"), transport)
+        client.resendSignUpOtp("new@b.com")
+        assertEquals("/auth/v1/resend", transport.calls.single().second.substringAfter("proj.supabase.co"))
+    }
+
+    @Test
+    fun signingInToAnUnconfirmedAccountAsksForTheCode() = runBlocking {
+        val transport = StubTransport { url, _ ->
+            if (url.contains("/auth/v1/token")) {
+                SupabaseTransport.HttpResponse(400, """{"error":"email_not_confirmed","error_description":"Email not confirmed"}""")
+            } else {
+                SupabaseTransport.HttpResponse(404, "{}")
+            }
+        }
+        val client = SupabaseSyncClient(SupabaseConfig("https://proj.supabase.co", "anon"), transport)
+        val failure = runCatching { client.signIn("new@b.com", "secret") }.exceptionOrNull()
+        assertTrue(failure is EmailNotConfirmed)
+        assertEquals("new@b.com", (failure as EmailNotConfirmed).email)
+    }
 }

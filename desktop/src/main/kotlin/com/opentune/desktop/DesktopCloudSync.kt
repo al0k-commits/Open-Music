@@ -11,8 +11,12 @@ import com.opentune.data.sync.CloudPlaylist
 import com.opentune.data.sync.CloudPlaylistTrack
 import com.opentune.data.sync.CloudRealtimeEvent
 import com.opentune.data.sync.CloudSettingsPayload
+import com.opentune.data.sync.EmailNotConfirmed
+import com.opentune.data.sync.INVALID_CODE_MESSAGE
 import com.opentune.data.sync.OkHttpSupabaseTransport
+import com.opentune.data.sync.SignUpResult
 import com.opentune.data.sync.SupabaseConfig
+import com.opentune.data.sync.SupabaseException
 import com.opentune.data.sync.SupabaseSession
 import com.opentune.data.sync.SupabaseSyncClient
 import java.io.File
@@ -42,6 +46,9 @@ data class DesktopCloudSyncState(
     val error: String? = null,
     val supabaseUrl: String = "",
     val supabaseAnonKey: String = "",
+    /** Waiting for the 6-digit code Supabase emailed at sign-up. */
+    val needsOtp: Boolean = false,
+    val pendingEmail: String? = null,
 )
 
 /**
@@ -63,6 +70,11 @@ object DesktopCloudSync {
 
     private val _state = MutableStateFlow(DesktopCloudSyncState())
     val state: StateFlow<DesktopCloudSyncState> = _state.asStateFlow()
+
+    @Volatile private var resolved: SupabaseConfig? = null
+
+    /** The Supabase project this computer is set up with; Listen Together's rooms ride it too. */
+    val supabaseConfig: SupabaseConfig? get() = resolved?.takeIf { it.isConfigured() }
 
     fun start() {
         session = sessionFile.takeIf { it.isFile }?.let { f ->
@@ -86,15 +98,24 @@ object DesktopCloudSync {
         rebuildClient()
     }
 
-    suspend fun signIn(email: String, password: String): Result<Unit> = runCatching {
+    suspend fun signIn(email: String, password: String): Result<Boolean> = runCatching {
         val c = client ?: error("Configure SUPABASE_URL and SUPABASE_ANON_KEY first")
-        val s = c.signIn(email, password)
+        val s = try {
+            c.signIn(email, password)
+        } catch (e: EmailNotConfirmed) {
+            // Real account, unconfirmed email: ask for the 6-digit code.
+            _state.update { it.copy(needsOtp = true, pendingEmail = e.email, email = e.email, error = null) }
+            return@runCatching false
+        }
         saveSession(s)
         val name = s.user.displayName ?: readMeta("display_name")
         if (!name.isNullOrBlank()) writeMeta("display_name", name)
-        _state.update { it.copy(signedIn = true, email = s.user.email, displayName = name, error = null) }
+        _state.update {
+            it.copy(signedIn = true, email = s.user.email, displayName = name, error = null, needsOtp = false, pendingEmail = null)
+        }
         syncInternal()
         connectRealtime()
+        true
     }.onFailure { e ->
         _state.update { it.copy(error = e.message ?: "Sign-in failed") }
     }
@@ -103,21 +124,66 @@ object DesktopCloudSync {
         val c = client ?: error("Configure SUPABASE_URL and SUPABASE_ANON_KEY first")
         val cleanName = displayName?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanName != null) writeMeta("display_name", cleanName)
-        val s = c.signUp(email, password, cleanName)
-        if (s != null) {
-            saveSession(s)
-            val resolvedName = cleanName ?: s.user.displayName
-            _state.update { it.copy(signedIn = true, email = s.user.email, displayName = resolvedName, error = null) }
-            if (resolvedName != null) runCatching { c.upsertProfile(s, resolvedName) }
-            syncInternal()
-            connectRealtime()
-            true
-        } else {
-            _state.update { it.copy(error = "Check your email to confirm your account, then sign in.") }
-            false
+        when (val result = c.signUp(email, password, cleanName)) {
+            is SignUpResult.SignedIn -> {
+                val s = result.session
+                saveSession(s)
+                val resolvedName = cleanName ?: s.user.displayName
+                _state.update {
+                    it.copy(signedIn = true, email = s.user.email, displayName = resolvedName, error = null, needsOtp = false, pendingEmail = null)
+                }
+                if (resolvedName != null) runCatching { c.upsertProfile(s, resolvedName) }
+                syncInternal()
+                connectRealtime()
+                true
+            }
+            is SignUpResult.NeedsEmailConfirmation -> {
+                _state.update {
+                    it.copy(needsOtp = true, pendingEmail = result.email, email = result.email, error = null)
+                }
+                false
+            }
         }
     }.onFailure { e ->
         _state.update { it.copy(error = e.message ?: "Sign-up failed") }
+    }
+
+    /** Confirms a sign-up with the code Supabase emailed, and signs in. */
+    suspend fun verifyEmail(email: String, code: String): Result<Unit> = runCatching {
+        val c = client ?: error("Configure SUPABASE_URL and SUPABASE_ANON_KEY first")
+        val s = c.verifyEmailOtp(email, code)
+        saveSession(s)
+        val name = readMeta("display_name") ?: s.user.displayName
+        if (name != null) runCatching { c.upsertProfile(s, name) }
+        _state.update {
+            it.copy(
+                signedIn = true,
+                email = s.user.email ?: email.trim(),
+                displayName = name,
+                needsOtp = false,
+                pendingEmail = null,
+                error = null,
+            )
+        }
+        syncInternal()
+        connectRealtime()
+    }.onFailure { e ->
+        val message = if (e is SupabaseException && e.statusCode in 400..499) INVALID_CODE_MESSAGE
+        else e.message ?: INVALID_CODE_MESSAGE
+        _state.update { it.copy(error = message) }
+    }
+
+    /** Sends another sign-up code to [email]. */
+    suspend fun resendOtp(email: String): Result<Unit> = runCatching {
+        val c = client ?: error("Configure SUPABASE_URL and SUPABASE_ANON_KEY first")
+        c.resendSignUpOtp(email)
+    }.onFailure { e ->
+        _state.update { it.copy(error = e.message ?: "Couldn't resend the code") }
+    }
+
+    /** Leaves the code step, to correct the email address. */
+    fun backFromOtp() {
+        _state.update { it.copy(needsOtp = false, pendingEmail = null, error = null) }
     }
 
     fun signOut() {
@@ -381,6 +447,7 @@ object DesktopCloudSync {
             localFile = configFile,
         )
         client = cfg?.let { SupabaseSyncClient(it, OkHttpSupabaseTransport) }
+        resolved = cfg
         val localProps = Properties().apply {
             if (configFile.isFile) runCatching { configFile.inputStream().use(::load) }
         }

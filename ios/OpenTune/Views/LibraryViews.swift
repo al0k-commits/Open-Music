@@ -21,6 +21,7 @@ enum LibrarySection: String, CaseIterable, Hashable {
 /** Library: its parts as a list, then what was added lately as a grid. */
 struct LibraryView: View {
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var together: TogetherController
 
     var body: some View {
         ScrollView {
@@ -31,6 +32,9 @@ struct LibraryView: View {
                             .buttonStyle(RowButtonStyle())
                             .accessibilityIdentifier(section.rawValue)
                     }
+                    Button { together.showingRoom = true } label: { togetherRow }
+                        .buttonStyle(RowButtonStyle())
+                        .accessibilityIdentifier("Listen Together")
                 }
                 .padding(.horizontal)
                 recentlyAdded
@@ -51,6 +55,24 @@ struct LibraryView: View {
         HStack(spacing: 14) {
             Image(systemName: section.icon).font(.title3).foregroundStyle(Theme.accent).frame(width: 28)
             Text(section.title).font(.title3).foregroundStyle(Color.primary)
+            Spacer()
+            Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Color(uiColor: .tertiaryLabel))
+        }
+        .padding(.vertical, 11)
+        .overlay(alignment: .bottom) { Theme.separator.frame(height: 0.5).padding(.leading, 42) }
+        .contentShape(Rectangle())
+    }
+
+    /** The way into a room, and the one being listened in when there is one. */
+    private var togetherRow: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "person.2.fill").font(.title3).foregroundStyle(Theme.accent).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Listen Together").font(.title3).foregroundStyle(Color.primary)
+                if let code = together.code, together.isLive {
+                    Text(code.pretty).font(.caption.monospaced()).foregroundStyle(Theme.subtle)
+                }
+            }
             Spacer()
             Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Color(uiColor: .tertiaryLabel))
         }

@@ -293,7 +293,14 @@ object Together {
             put("since", System.currentTimeMillis() / 1000 - 10)
         }
         val talk = TalkSink { id, _, cfg, frames, done -> if (!_talkMuted.value) voicePlayer?.talk(id, cfg, frames, done) }
-        session = RoomSession(code, clean, hosting, p, RelayPool(RELAYS, filter), _room, ::notice, main, askToJoin, talk).also { it.start() }
+        val relays = RelayPool(RELAYS, filter)
+        // Rooms ride the public relays the web player uses and, when this
+        // install has a Supabase project, the same room over Realtime too:
+        // an iPhone can't join the relays' Schnorr-sealed handoff, and the
+        // relays are someone else's to keep up.
+        val realtime = SupabaseRoom.forRoom(code, com.opentune.data.library.CloudSync.supabaseConfig, main)
+        val transport: RoomTransport = if (realtime == null) relays else RoomFanout(listOf(relays, realtime))
+        session = RoomSession(code, clean, hosting, p, transport, _room, ::notice, main, askToJoin, talk).also { it.start() }
     }
 
     fun leave() {

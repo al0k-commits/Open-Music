@@ -25,6 +25,9 @@ final class Library: ObservableObject {
     @Published private(set) var cloudSyncing = false
     @Published private(set) var cloudRealtimeConnected = false
     @Published private(set) var cloudError: String?
+    /** Waiting for the 6-digit code Supabase emailed at sign-up. */
+    @Published private(set) var cloudNeedsOtp = false
+    @Published private(set) var cloudPendingEmail: String?
 
     private let store: LibraryStore
     private var downloadTasks: [String: Task<Void, Never>] = [:]
@@ -32,6 +35,8 @@ final class Library: ObservableObject {
     private var cloudClient: SupabaseSyncClient?
     private var cloudSession: SupabaseSession?
     private var realtimeHandle: SupabaseSyncClient.RealtimeHandle?
+    /** The playlist names Siri was last told about, so only a real change asks again. */
+    private var shortcutPlaylists = ""
 
     /** Where the library and what the recommendations keep on the phone are stored. */
     nonisolated static var folder: URL {
@@ -167,6 +172,12 @@ final class Library: ObservableObject {
     private var cloudConfigFile: URL { Self.folder.appendingPathComponent("supabase.json") }
     private var cloudSessionFile: URL { Self.folder.appendingPathComponent("supabase-session.json") }
 
+    /// The Supabase project cloud sync runs on; Listen Together rides the same
+    /// Realtime server, so it's off until this is set up.
+    var supabase: SupabaseConfig? {
+        SupabaseConfig.resolve(localFile: cloudConfigFile)
+    }
+
     private func loadCloudState() {
         let cfg = SupabaseConfig.resolve(localFile: cloudConfigFile)
         cloudClient = cfg.map { SupabaseSyncClient(config: $0) }
@@ -189,7 +200,7 @@ final class Library: ObservableObject {
         loadCloudState()
     }
 
-    func signInCloud(email: String, password: String) async -> Result<Void, Error> {
+    func signInCloud(email: String, password: String) async -> Result<Bool, Error> {
         guard let client = cloudClient else {
             let err = SupabaseError(statusCode: 0, message: "Configure SUPABASE_URL and SUPABASE_ANON_KEY first")
             cloudError = err.localizedDescription
@@ -199,8 +210,18 @@ final class Library: ObservableObject {
             let s = try await client.signIn(email: email, password: password)
             saveCloudSession(s)
             cloudError = nil
+            cloudNeedsOtp = false
+            cloudPendingEmail = nil
             await syncCloudNow()
-            return .success(())
+            return .success(true)
+        } catch let unconfirmed as EmailNotConfirmedError {
+            // The account is real, its email just isn't confirmed: go on to
+            // the 6-digit code instead of calling this a wrong password.
+            cloudNeedsOtp = true
+            cloudPendingEmail = unconfirmed.email
+            cloudEmail = unconfirmed.email
+            cloudError = nil
+            return .success(false)
         } catch {
             cloudError = error.localizedDescription
             return .failure(error)
@@ -219,22 +240,76 @@ final class Library: ObservableObject {
             cloudDisplayName = cleanName
         }
         do {
-            if let s = try await client.signUp(email: email, password: password, displayName: cleanName) {
+            switch try await client.signUp(email: email, password: password, displayName: cleanName) {
+            case let .signedIn(s):
                 saveCloudSession(s)
                 cloudError = nil
+                cloudNeedsOtp = false
+                cloudPendingEmail = nil
                 if let name = cleanName ?? s.user.displayName {
                     try? await client.upsertProfile(auth: authSession(s), displayName: name)
                 }
                 await syncCloudNow()
                 return .success(true)
-            } else {
-                cloudError = "Check your email to confirm, then sign in"
+            case let .needsEmailConfirmation(pending):
+                cloudNeedsOtp = true
+                cloudPendingEmail = pending
+                cloudEmail = pending
+                cloudError = nil
                 return .success(false)
             }
         } catch {
             cloudError = error.localizedDescription
             return .failure(error)
         }
+    }
+
+    /** Confirms a sign-up with the code Supabase emailed, and signs in. */
+    func verifyCloudOTP(email: String, code: String) async -> Result<Void, Error> {
+        guard let client = cloudClient else {
+            let err = SupabaseError(statusCode: 0, message: "Configure SUPABASE_URL and SUPABASE_ANON_KEY first")
+            cloudError = err.localizedDescription
+            return .failure(err)
+        }
+        do {
+            let s = try await client.verifyEmailOtp(email: email, code: code)
+            saveCloudSession(s)
+            if let name = UserDefaults.standard.string(forKey: "cloud.displayName") ?? s.user.displayName {
+                try? await client.upsertProfile(auth: authSession(s), displayName: name)
+            }
+            cloudError = nil
+            cloudNeedsOtp = false
+            cloudPendingEmail = nil
+            await syncCloudNow()
+            return .success(())
+        } catch {
+            cloudError = error.localizedDescription
+            return .failure(error)
+        }
+    }
+
+    /** Sends another sign-up code to [email]. */
+    func resendCloudOTP(email: String) async -> Result<Void, Error> {
+        guard let client = cloudClient else {
+            let err = SupabaseError(statusCode: 0, message: "Configure SUPABASE_URL and SUPABASE_ANON_KEY first")
+            cloudError = err.localizedDescription
+            return .failure(err)
+        }
+        do {
+            try await client.resendSignUpOtp(email: email)
+            cloudError = nil
+            return .success(())
+        } catch {
+            cloudError = error.localizedDescription
+            return .failure(error)
+        }
+    }
+
+    /** Leaves the code step, to correct the email address. */
+    func backFromCloudOTP() {
+        cloudNeedsOtp = false
+        cloudPendingEmail = nil
+        cloudError = nil
     }
 
     private func authSession(_ s: SupabaseSession) -> SupabaseSession { s }
@@ -246,6 +321,8 @@ final class Library: ObservableObject {
         cloudDisplayName = nil
         cloudRealtimeConnected = false
         cloudError = nil
+        cloudNeedsOtp = false
+        cloudPendingEmail = nil
     }
 
     func syncCloudNow() async {
@@ -538,5 +615,14 @@ final class Library: ObservableObject {
         saved = store.saved
         downloads = store.downloads
         searches = store.searches
+        // Siri and Shortcuts learn a playlist by name the moment it is made,
+        // renamed, deleted, or arrives in a cloud sync.
+        let names = playlists.map { "\($0.id)|\($0.name)|\($0.songs.count)" }.joined(separator: "\n")
+        if names != shortcutPlaylists {
+            shortcutPlaylists = names
+            #if canImport(AppIntents)
+            if #available(iOS 16.0, *) { OpenMusicShortcuts.updateAppShortcutParameters() }
+            #endif
+        }
     }
 }

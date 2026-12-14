@@ -122,6 +122,15 @@ internal class RoomSession(
     private val key = Schnorr.newPrivateKey()
     private val me = Schnorr.publicKey(key).toHex()
     /**
+     * A P-256 key as well, if this platform has one: an iPhone can't do the
+     * secp256k1 the room's own identity uses, so the host and guest agree on
+     * a P-256 point instead whenever both send one. See [Msg.Hello.pk].
+     */
+    private val p256 = runCatching { P256.newPair() }.getOrNull()
+    private val myPk = p256?.let { java.util.Base64.getEncoder().encodeToString(it.public) }
+    /** Guests' P-256 public keys, by their room id, so the key handoff can use one. */
+    private val altKeys = mutableMapOf<String, ByteArray>()
+    /**
      * The key the room's own messages travel under. The host makes it; a
      * guest gets it only when the host lets them in. The code opens just the
      * lobby, so someone with only the code can knock but can't listen in.
@@ -274,10 +283,34 @@ internal class RoomSession(
     private fun memberList() = listOf(Member(me, myName, host = true)) + members.map { (id, m) -> Member(id, m.name) }
     private fun requestList() = requests.map { (id, m) -> Member(id, m.name) }
 
+    /** Keeps a guest's P-256 public key, so the key handoff can use it instead of Schnorr. */
+    private fun rememberPk(id: String, pk: String) {
+        if (id == me) return
+        val bytes = runCatching { java.util.Base64.getDecoder().decode(pk) }.getOrNull() ?: return
+        if (P256.point(bytes) == null) return
+        altKeys[id] = bytes
+        while (altKeys.size > 200) altKeys.remove(altKeys.keys.first())
+    }
+
     /** Hands [id] the room key, sealed so only their phone can open it. */
     private fun admit(id: String) {
-        val wrapped = runCatching { roomKey?.wrapFor(key, id.hexToBytes()) }.getOrNull() ?: return
-        send(Msg.Admit(id, wrapped, epoch, myName))
+        val room = roomKey ?: return
+        var wrapped: String? = null
+        var eph: String? = null
+        val alt = altKeys[id]
+        if (alt != null) {
+            // A guest that sent a P-256 key gets the room key wrapped for it.
+            val pair = runCatching { P256.newPair() }.getOrNull()
+            wrapped = pair?.let { runCatching { room.wrapForP256(alt, it) }.getOrNull() }
+            eph = pair?.let { java.util.Base64.getEncoder().encodeToString(it.public) }
+        }
+        if (wrapped == null) {
+            // The older handoff: the guest's room id is its secp256k1 point.
+            val schnorr = runCatching { room.wrapFor(key, id.hexToBytes()) }.getOrNull() ?: return
+            wrapped = schnorr
+            eph = null
+        }
+        send(Msg.Admit(id, wrapped, epoch, myName, eph))
     }
 
     private fun letIn(id: String, name: String, now: Long) {
@@ -373,6 +406,7 @@ internal class RoomSession(
         members[from]?.lastSeen = now
         when (msg) {
             is Msg.Hello -> {
+                msg.pk?.let { rememberPk(from, it) }
                 val name = msg.name.take(30)
                 val member = members[from]
                 when {
@@ -391,7 +425,10 @@ internal class RoomSession(
                     }
                 }
             }
-            is Msg.Here -> members[from]?.lastSeen = now
+            is Msg.Here -> {
+                msg.pk?.let { rememberPk(from, it) }
+                members[from]?.lastSeen = now
+            }
             // A goodbye is signed by whoever leaves, so it can't be faked for someone else.
             Msg.Bye -> if (requests.remove(from) != null) update { it.copy(requests = requestList()) } else members.remove(from)?.let { m ->
                 addChat(ChatLine("", com.opentune.i18n.Tr.f("{0} left", m.name), system = true))
@@ -455,8 +492,8 @@ internal class RoomSession(
                 val listed = roomKey != null && last?.members?.any { it.id == me } == true
                 val lost = state.value?.phase == Phase.LostHost
                 if (pool.connected.value > 0) {
-                    if (!listed || lost) send(Msg.Hello(myName))
-                    else if (now - lastHere >= hereMs) { send(Msg.Here(myName)); lastHere = now }
+                    if (!listed || lost) send(Msg.Hello(myName, myPk))
+                    else if (now - lastHere >= hereMs) { send(Msg.Here(myName, myPk)); lastHere = now }
                 }
                 delay(minOf(2_000L, hereMs))
             }
@@ -496,7 +533,15 @@ internal class RoomSession(
                 update { it.copy(phase = Phase.Waiting, hostName = msg.host) }
             }
             is Msg.Admit -> if (msg.to == me && (hostKey == null || from == hostKey) && msg.epoch >= epoch) {
-                val k = runCatching { RoomKey.unwrap(msg.key, key, from.hexToBytes(), code.tag) }.getOrNull() ?: return
+                val k = runCatching {
+                    if (msg.key.startsWith(RoomKey.P256_HEADER)) {
+                        val eph = msg.eph ?: return@runCatching null
+                        val point = java.util.Base64.getDecoder().decode(eph)
+                        p256?.let { RoomKey.unwrapWithP256(msg.key, it.private, point, code.tag) }
+                    } else {
+                        RoomKey.unwrap(msg.key, key, from.hexToBytes(), code.tag)
+                    }
+                }.getOrNull() ?: return
                 hostKey = from
                 roomKey = k
                 epoch = msg.epoch

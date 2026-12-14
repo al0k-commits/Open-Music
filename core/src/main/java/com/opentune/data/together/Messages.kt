@@ -37,11 +37,11 @@ data class Member(val id: String, val name: String, val host: Boolean = false)
 /** Everything said in a room. Sent encrypted; relays never see these. */
 @Serializable
 sealed interface Msg {
-    /** A guest arriving, and asking for the room's state. */
-    @Serializable @SerialName("hello") data class Hello(val name: String) : Msg
+    /** A guest arriving, and asking for the room's state. [pk] is its P-256 public key, when it has one. */
+    @Serializable @SerialName("hello") data class Hello(val name: String, val pk: String? = null) : Msg
 
     /** A guest still here. */
-    @Serializable @SerialName("here") data class Here(val name: String) : Msg
+    @Serializable @SerialName("here") data class Here(val name: String, val pk: String? = null) : Msg
 
     @Serializable @SerialName("bye") data object Bye : Msg
 
@@ -82,8 +82,13 @@ sealed interface Msg {
     /** The host telling a guest who knocked to wait to be let in. */
     @Serializable @SerialName("pending") data class Pending(val to: String, val host: String) : Msg
 
-    /** The host letting [to] in: the room key, sealed for [to] alone (see [RoomKey.wrapFor]). */
-    @Serializable @SerialName("admit") data class Admit(val to: String, val key: String, val epoch: Int, val host: String) : Msg
+    /**
+     * The host letting [to] in: the room key, sealed for [to] alone (see
+     * [RoomKey.wrapFor]). With [eph], it's sealed with P-256 instead, and
+     * [eph] is the throwaway public half the guest needs to open it.
+     */
+    @Serializable @SerialName("admit")
+    data class Admit(val to: String, val key: String, val epoch: Int, val host: String, val eph: String? = null) : Msg
 
     /** The host turning [to] away, or, with [removed], putting them out of the room. */
     @Serializable @SerialName("deny") data class Deny(val to: String, val removed: Boolean = false, val host: String = "") : Msg

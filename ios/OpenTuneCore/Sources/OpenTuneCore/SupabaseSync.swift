@@ -488,6 +488,22 @@ public struct SupabaseError: Error, LocalizedError, Sendable {
     }
 }
 
+/** The message shown for a wrong, used or expired 6-digit code. */
+public let invalidCodeMessage = "Invalid or expired code. Double-check the 6-digit code or tap Resend."
+
+/** The account exists but its email was never confirmed: the app asks for the code. */
+public struct EmailNotConfirmedError: Error, LocalizedError, Sendable {
+    public let email: String
+    public var errorDescription: String? { "Email not confirmed" }
+    public init(email: String) { self.email = email }
+}
+
+/** What a sign-up gave back: a session, or a mailed code still to enter. */
+public enum SignUpOutcome: Sendable {
+    case signedIn(SupabaseSession)
+    case needsEmailConfirmation(email: String)
+}
+
 public final class SupabaseSyncClient: @unchecked Sendable {
     public let config: SupabaseConfig
     private let session: URLSession
@@ -507,12 +523,18 @@ public final class SupabaseSyncClient: @unchecked Sendable {
             "password": password,
         ])
         let (data, code) = try await request("POST", path: "/auth/v1/token?grant_type=password", body: payload)
+        // A real account whose email was never confirmed: ask for the code
+        // rather than calling this a wrong password.
+        if !(200...299).contains(code), looksUnconfirmed(data) {
+            throw EmailNotConfirmedError(email: email.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
         return try parseSession(data: data, code: code)
     }
 
-    public func signUp(email: String, password: String, displayName: String? = nil) async throws -> SupabaseSession? {
+    public func signUp(email: String, password: String, displayName: String? = nil) async throws -> SignUpOutcome {
+        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         var obj: [String: Any] = [
-            "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
+            "email": cleanEmail,
             "password": password,
         ]
         if let clean = displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !clean.isEmpty {
@@ -524,11 +546,75 @@ public final class SupabaseSyncClient: @unchecked Sendable {
             throw SupabaseError(statusCode: code, message: extractError(data))
         }
         let parsed = try decoder.decode(AuthTokenResponse.self, from: data)
-        guard let access = parsed.accessToken, let refresh = parsed.refreshToken, let user = parsed.user else {
-            return nil
+        guard let access = parsed.accessToken, let refresh = parsed.refreshToken else {
+            // "Confirm email" is on: Supabase mailed a 6-digit code instead of
+            // handing back a session.
+            return .needsEmailConfirmation(email: parsed.user?.email ?? cleanEmail)
+        }
+        guard let user = parsed.user else {
+            throw SupabaseError(statusCode: code, message: "Missing user")
+        }
+        let exp = parsed.expiresAt ?? (Int64(Date().timeIntervalSince1970) + (parsed.expiresIn ?? 3600))
+        return .signedIn(SupabaseSession(accessToken: access, refreshToken: refresh, expiresAtEpochSec: exp, user: user))
+    }
+
+    /**
+     * Confirms a sign-up with the 6-digit code Supabase emailed, and signs in.
+     * Throws [SupabaseError] with a plain message when the code is wrong.
+     */
+    public func verifyEmailOtp(email: String, code: String) async throws -> SupabaseSession {
+        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let token = code.filter(\.isNumber)
+        guard (4...10).contains(token.count) else {
+            throw SupabaseError(statusCode: 400, message: invalidCodeMessage)
+        }
+        var (data, status) = try await verifyRequest(email: cleanEmail, token: token, type: "signup")
+        // Some projects record a sign-up's code as "email" rather than "signup".
+        if !(200...299).contains(status), (400...422).contains(status) {
+            let retried = try await verifyRequest(email: cleanEmail, token: token, type: "email")
+            if (200...299).contains(retried.1) || retried.1 < 500 {
+                data = retried.0
+                status = retried.1
+            }
+        }
+        guard (200...299).contains(status) else {
+            let message = (400...499).contains(status) ? invalidCodeMessage : extractError(data)
+            throw SupabaseError(statusCode: status, message: message)
+        }
+        guard let parsed = try? decoder.decode(AuthTokenResponse.self, from: data),
+              let access = parsed.accessToken, let refresh = parsed.refreshToken, let user = parsed.user
+        else {
+            throw SupabaseError(statusCode: status, message: invalidCodeMessage)
         }
         let exp = parsed.expiresAt ?? (Int64(Date().timeIntervalSince1970) + (parsed.expiresIn ?? 3600))
         return SupabaseSession(accessToken: access, refreshToken: refresh, expiresAtEpochSec: exp, user: user)
+    }
+
+    /** Sends a fresh sign-up code to [email]. */
+    public func resendSignUpOtp(email: String) async throws {
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
+            "type": "signup",
+        ])
+        let (data, code) = try await request("POST", path: "/auth/v1/resend", body: payload)
+        try requireSuccess(code, data: data)
+    }
+
+    private func verifyRequest(email: String, token: String, type: String) async throws -> (Data, Int) {
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "email": email,
+            "token": token,
+            "type": type,
+        ])
+        return try await request("POST", path: "/auth/v1/verify", body: payload)
+    }
+
+    /** Whether an auth error says the address exists but was never confirmed. */
+    private func looksUnconfirmed(_ data: Data) -> Bool {
+        let text = String(data: data, encoding: .utf8) ?? ""
+        return text.localizedCaseInsensitiveContains("email_not_confirmed")
+            || text.localizedCaseInsensitiveContains("email not confirmed")
+            || text.localizedCaseInsensitiveContains("email_not_verified")
     }
 
     public func refreshSession(_ refreshToken: String) async throws -> SupabaseSession {

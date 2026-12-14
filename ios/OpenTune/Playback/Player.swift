@@ -94,9 +94,14 @@ final class Player: ObservableObject {
     private var artworkFor: String?
     private var unshuffled: [Song]?
     private var cancellables = Set<AnyCancellable>()
+    /** The item in the player now, and whether its end has been handled already. */
+    private var activeItem: AVPlayerItem?
+    private var endHandled = false
     /** The song's loudness level, and the sleep timer's fade on top of it. */
     private var baseVolume: Float = 1
     private var fade: Float = 1
+    /** A room's slight speed correction, on top of the listener's own speed. */
+    private var togetherRate: Float = 1
 
     nonisolated private static var savedSpeed: Float {
         let v = UserDefaults.standard.float(forKey: "player.speed")
@@ -164,6 +169,33 @@ final class Player: ObservableObject {
         guard current != nil else { return play([song]) }
         queue.append(song)
         origins[song.videoId] = (tier: .user, source: nil)
+    }
+
+    /**
+     * Listen Together: plays the room's queue from the spot the host is at.
+     * The queue is the host's, so none of this phone's own songs trail it.
+     */
+    func playRoom(_ songs: [Song], at seconds: Double) {
+        guard !songs.isEmpty else { return }
+        radioTask?.cancel()
+        radioTask = nil
+        radioRun += 1
+        queue = songs
+        index = 0
+        unshuffled = nil
+        shuffled = false
+        origins = Dictionary(songs.map { ($0.videoId, (tier: QueueTier.context, source: String?.none)) },
+                             uniquingKeysWith: { a, _ in a })
+        load(autoplay: true, at: seconds)
+    }
+
+    /// Replaces what's queued after the song playing now, as the host says.
+    func replaceUpcoming(_ songs: [Song]) {
+        guard current != nil else { return }
+        queue = Array(queue.prefix(index + 1)) + songs
+        for song in songs where origins[song.videoId] == nil {
+            origins[song.videoId] = (tier: .context, source: nil)
+        }
     }
 
     func jump(to i: Int) {
@@ -262,8 +294,9 @@ final class Player: ObservableObject {
     }
 
     func seek(to seconds: Double) {
-        let t = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
-        position = max(0, seconds)
+        let target = PlaybackTimeline.clamp(seconds, duration: duration)
+        let t = CMTime(seconds: target, preferredTimescale: 600)
+        position = target
         player.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor in self?.updateNowPlaying() }
         }
@@ -281,16 +314,22 @@ final class Player: ObservableObject {
         loadTask?.cancel()
         error = nil
         countedPlay = false
+        endHandled = false
+        activeItem = nil
         position = at ?? 0
         duration = Double(song.durationMs) / 1000
         isBuffering = true
         player.pause()
+        // Nothing of the song before may outlive it: no item, no observers,
+        // and no duration for its timeline to leak into this one.
+        removeObservers()
         player.replaceCurrentItem(with: nil)
         updateNowPlaying()
         loadLyrics(for: song)
         // A saved song plays from its file, with or without the network.
         if let offline = library.offline(song.videoId) {
-            let item = AVPlayerItem(url: offline.url)
+            let asset = AVURLAsset(url: offline.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+            let item = AVPlayerItem(asset: asset)
             setLoudness(offline.loudnessDb)
             start(item, playing: play, at: at)
             return
@@ -311,7 +350,7 @@ final class Player: ObservableObject {
                 let stream = try await Innertube.shared.stream(song.videoId, skipping: tried)
                 guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
                 self.triedSources.insert(stream.source)
-                var options: [String: Any] = [:]
+                var options: [String: Any] = [AVURLAssetPreferPreciseDurationAndTimingKey: true]
                 if let ua = stream.userAgent { options[AVURLAssetHTTPUserAgentKey] = ua }
                 let asset = AVURLAsset(url: stream.url, options: options)
                 let item = AVPlayerItem(asset: asset)
@@ -372,6 +411,8 @@ final class Player: ObservableObject {
 
     private func start(_ item: AVPlayerItem, playing: Bool, at resumeAt: Double? = nil) {
         item.audioTimePitchAlgorithm = pitchAlgorithm
+        activeItem = item
+        endHandled = false
         observe(item)
         player.replaceCurrentItem(with: item)
         if let resumeAt { player.seek(to: CMTime(seconds: resumeAt, preferredTimescale: 600)) }
@@ -389,9 +430,21 @@ final class Player: ObservableObject {
     private var pitchAlgorithm: AVAudioTimePitchAlgorithm { keepPitch ? .spectral : .varispeed }
 
     private func applyRate() {
-        player.defaultRate = speed
-        if player.rate > 0 { player.rate = speed }
+        let rate = speed * togetherRate
+        player.defaultRate = rate
+        if player.rate > 0 { player.rate = rate }
         updateNowPlaying()
+    }
+
+    /**
+     * Listen Together's inaudible speed correction for a guest, on top of the
+     * listener's own speed: a touch slower when ahead of the room, a touch
+     * faster when behind.
+     */
+    func setTogetherRate(_ rate: Float) {
+        guard abs(rate - togetherRate) > 0.0005 else { return }
+        togetherRate = rate
+        applyRate()
     }
 
     // MARK: Sleep timer
@@ -420,44 +473,89 @@ final class Player: ObservableObject {
         applyVolume()
     }
 
+    /** Drops every observer of the item that was playing, before another takes its place. */
+    private func removeObservers() {
+        itemObservers.forEach { $0.invalidate() }
+        itemObservers = []
+        if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
+        failObserver = nil
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
+    }
+
     private func observe(_ item: AVPlayerItem) {
+        removeObservers()
         itemObservers = [
             item.observe(\.status) { [weak self] item, _ in
                 Task { @MainActor in
                     guard let self else { return }
                     if item.status == .failed { self.streamFailed(item, item.error) }
-                    if item.status == .readyToPlay, item.duration.isNumeric { self.duration = item.duration.seconds }
+                    if item.status == .readyToPlay, self.activeItem === item {
+                        // The stream's own idea of the length can be indefinite,
+                        // doubled, or padded; the song's metadata is the truth.
+                        let expected = self.current.map { Double($0.durationMs) / 1000 }
+                        let reported = item.duration.isNumeric ? item.duration.seconds : nil
+                        let finite = PlaybackTimeline.resolveDuration(reported: reported, expected: expected)
+                        if finite > 0 {
+                            self.duration = finite
+                            // Stop at the real end of the song, not in the
+                            // trailing silence an inflated container adds.
+                            item.forwardPlaybackEndTime = CMTime(seconds: finite, preferredTimescale: 600)
+                            self.updateNowPlaying()
+                        }
+                    }
                 }
             },
         ]
-        if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
         failObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] note in
             let failure = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
             MainActor.assumeIsolated { self?.streamFailed(item, failure) }
         }
-        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                // Played to its end: that listen is over, whatever comes next.
-                self.finishListen()
-                if let song = self.current { self.beginListen(song) }
-                if self.sleepAtSongEnd {
-                    self.sleepAtSongEnd = false
-                    // Ready on the next song for the morning, but quiet.
-                    if self.index + 1 < self.queue.count { self.index += 1; self.load(autoplay: false) } else { self.seek(to: 0) }
-                } else if self.repeatMode == .one { self.seek(to: 0); self.player.play() } else { self.next() }
-            }
+            MainActor.assumeIsolated { self?.songEnded(item) }
+        }
+    }
+
+    /**
+     * The song played to its end: the listen is over, and the next song, the
+     * same song again, or silence starts. Once per item, whichever of the
+     * end notification and the ticking clock notices first.
+     */
+    private func songEnded(_ item: AVPlayerItem) {
+        guard activeItem === item, !endHandled, current != nil else { return }
+        endHandled = true
+        // Played to its end: that listen is over, whatever comes next.
+        position = duration > 0 ? duration : position
+        finishListen()
+        if let song = current { beginListen(song) }
+        if sleepAtSongEnd {
+            sleepAtSongEnd = false
+            // Ready on the next song for the morning, but quiet.
+            if index + 1 < queue.count { index += 1; load(autoplay: false) } else { seek(to: 0) }
+        } else if repeatMode == .one {
+            seek(to: 0)
+            endHandled = false
+            player.play()
+        } else {
+            next()
         }
     }
 
     private func tick(_ seconds: Double) {
         guard seconds.isFinite else { return }
-        position = seconds
+        // A stream that reports a length past the song's own, or an item that
+        // keeps playing after its end, mustn't drag the timeline with it.
+        let held = PlaybackTimeline.clamp(seconds, duration: duration)
+        position = held
         // A listen counts after 30 seconds, or half of a short song.
-        if !countedPlay, let song = current, seconds >= min(30, max(duration, 1) / 2) {
+        if !countedPlay, let song = current, held >= min(30, max(duration, 1) / 2) {
             countedPlay = true
             library.recordPlay(song)
+        }
+        // The end of the song: the player's own notification is the usual
+        // signal, but a stalled stream never sends one.
+        if let item = activeItem, PlaybackTimeline.reachedEnd(held, duration: duration) {
+            songEnded(item)
         }
         // The sleep timer: the last ten seconds fade out, then the music stops.
         if let sleepAt {
@@ -465,7 +563,7 @@ final class Player: ObservableObject {
             if left <= 0 { sleepNow() } else if left < 10 { fade = Float(left / 10); applyVolume() }
         }
         // Near the end of the queue, have the radio's next songs ready.
-        if autoplay, repeatMode != .all, index == queue.count - 1, duration > 0, duration - seconds < 25, radioTask == nil {
+        if autoplay, repeatMode != .all, index == queue.count - 1, duration > 0, duration - held < 25, radioTask == nil {
             extendWithRadio()
         }
     }
@@ -596,6 +694,21 @@ final class Player: ObservableObject {
         c.togglePlayPauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.toggle() }; return .success }
         c.nextTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.next() }; return .success }
         c.previousTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.previous() }; return .success }
+        // "Hey Siri, like this song" reaches the app's heart, not a second list of its own.
+        c.likeCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let song = self.current, !self.library.isLiked(song) else { return }
+                self.library.toggleLike(song)
+            }
+            return .success
+        }
+        c.dislikeCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let song = self.current, self.library.isLiked(song) else { return }
+                self.library.toggleLike(song)
+            }
+            return .success
+        }
         c.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             MainActor.assumeIsolated { self?.seek(to: e.positionTime) }
@@ -611,10 +724,10 @@ final class Player: ObservableObject {
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: song.title,
             MPMediaItemPropertyArtist: song.artist,
-            MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(speed) : 0.0,
-            MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(speed),
+            MPMediaItemPropertyPlaybackDuration: duration > 0 ? duration : 0,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: PlaybackTimeline.clamp(position, duration: duration),
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(speed * togetherRate) : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(speed * togetherRate),
         ]
         if let album = song.albumName { info[MPMediaItemPropertyAlbumTitle] = album }
         let existing = MPNowPlayingInfoCenter.default().nowPlayingInfo

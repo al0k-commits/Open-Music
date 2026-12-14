@@ -14,6 +14,7 @@ struct PlayerView: View {
     @EnvironmentObject private var clock: PlaybackClock
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var together: TogetherController
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pane = Pane.cover
@@ -223,9 +224,15 @@ struct PlayerView: View {
     private var transport: some View {
         HStack(spacing: 0) {
             Spacer(minLength: 0)
-            SkipButton(symbol: "backward.fill", label: "Previous") { player.previous() }
+            SkipButton(symbol: "backward.fill", label: "Previous") {
+                if !together.control("prev") { player.previous() }
+            }
             Spacer(minLength: 0)
-            Button { player.toggle() } label: {
+            Button {
+                // In a room, a guest's press goes to the host first; outside
+                // one it's just this phone.
+                if !together.control("playpause") { player.toggle() }
+            } label: {
                 ZStack {
                     if player.isBuffering && !player.isPlaying {
                         ProgressView().controlSize(.large).tint(.white)
@@ -241,16 +248,33 @@ struct PlayerView: View {
             .buttonStyle(TransportStyle())
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             Spacer(minLength: 0)
-            SkipButton(symbol: "forward.fill", label: "Next") { player.next() }
+            SkipButton(symbol: "forward.fill", label: "Next") {
+                if !together.control("next") { player.next() }
+            }
             Spacer(minLength: 0)
         }
         .padding(.vertical, 10)
     }
 
-    /** Lyrics, AirPlay and the queue; the open pane's button lit. */
+    /** Lyrics, Listen Together, AirPlay and the queue; the open pane's button lit. */
     private var bottomRow: some View {
         HStack {
             paneButton(.lyrics, "quote.bubble", "Lyrics")
+            Spacer()
+            Button { together.showingRoom = true } label: {
+                Image(systemName: "person.2.fill")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.7))
+                    .frame(width: 44, height: 36)
+                    .contentShape(Rectangle())
+                    .overlay(alignment: .topTrailing) {
+                        if together.isLive {
+                            Circle().fill(Theme.accent).frame(width: 7, height: 7).offset(x: -6, y: 4)
+                        }
+                    }
+            }
+            .buttonStyle(.pressable(0.9))
+            .accessibilityLabel("Listen Together")
             Spacer()
             AirPlayButton().frame(width: 44, height: 40).accessibilityLabel("AirPlay")
             Spacer()

@@ -33,8 +33,8 @@ class RoomCode private constructor(val raw: String) {
     /** The plain text of a [seal]ed message, or null if it isn't one of this room's. */
     fun open(sealed: String): String? = gcmOpen(key, tag, sealed)
 
-    /** A link that opens the room in OpenMusic. */
-    val appLink: String get() = "opentune://together/$raw"
+    /** A link that opens the room in OpenMusic on any platform. */
+    val appLink: String get() = "openmusic://together?code=$raw"
     val link: String get() = "https://al0k-commits.github.io/Open-Music/together/#code=$raw"
 
     override fun equals(other: Any?) = other is RoomCode && other.raw == raw
@@ -56,6 +56,12 @@ class RoomCode private constructor(val raw: String) {
             val value = text.trim()
             val uri = runCatching { java.net.URI(value) }.getOrNull()
             val candidate = when {
+                // openmusic://together?code=…, the link every platform's install takes.
+                uri?.scheme.equals("openmusic", ignoreCase = true) && uri?.host == "together" ->
+                    uri!!.query?.split('&')?.firstNotNullOfOrNull { part ->
+                        part.takeIf { it.startsWith("code=") }?.removePrefix("code=")
+                    } ?: uri.path.trim('/').takeIf { it.isNotEmpty() } ?: return null
+                // opentune://together/<code>, the link older installs shared.
                 uri?.scheme.equals("opentune", ignoreCase = true) && uri?.host == "together" -> uri.path.trim('/')
                 uri?.scheme == "https" && uri.host == "al0k-commits.github.io" && uri.path.trimEnd('/') == "/Open-Music/together" ->
                     uri.fragment?.takeIf { it.startsWith("code=") }?.removePrefix("code=") ?: return null
@@ -70,7 +76,7 @@ class RoomCode private constructor(val raw: String) {
         /** A valid invite URL or printed code in a shared message. */
         fun find(text: String?): RoomCode? {
             text ?: return null
-            Regex("""(?:https://|opentune://)\S+""").findAll(text).forEach { match ->
+            Regex("""(?:https://|opentune://|openmusic://)\S+""").findAll(text).forEach { match ->
                 parse(match.value.trimEnd('.', ',', ')'))?.let { return it }
             }
             val group = "[$ALPHABET]{4}"
@@ -97,7 +103,20 @@ class RoomKey(internal val bytes: ByteArray, private val tag: String) {
         return gcmSeal(admitKey(shared), tag, java.util.Base64.getEncoder().encodeToString(bytes))
     }
 
+    /**
+     * This key, sealed for [theirPublic] (a P-256 point) with a throwaway
+     * [ephemeral] pair; its public half travels in the message, so the other
+     * phone needs no key of ours on that curve.
+     */
+    fun wrapForP256(theirPublic: ByteArray, ephemeral: P256.KeyPair): String? {
+        val shared = P256.sharedSecret(ephemeral.private, theirPublic) ?: return null
+        return P256_HEADER + gcmSeal(p256Key(shared), tag, java.util.Base64.getEncoder().encodeToString(bytes))
+    }
+
     companion object {
+        /** Marks a room key wrapped with P-256 rather than the older Schnorr handoff. */
+        const val P256_HEADER = "p256:"
+
         private val rng = SecureRandom()
         fun random(tag: String) = RoomKey(ByteArray(32).also(rng::nextBytes), tag)
 
@@ -109,8 +128,20 @@ class RoomKey(internal val bytes: ByteArray, private val tag: String) {
             return RoomKey(bytes, tag)
         }
 
+        /** A key [wrapForP256] sealed for us, from the host's throwaway [ephemeral] public half. */
+        fun unwrapWithP256(wrapped: String, myPrivate: java.security.PrivateKey, ephemeral: ByteArray, tag: String): RoomKey? {
+            if (!wrapped.startsWith(P256_HEADER)) return null
+            val shared = P256.sharedSecret(myPrivate, ephemeral) ?: return null
+            val plain = gcmOpen(p256Key(shared), tag, wrapped.removePrefix(P256_HEADER)) ?: return null
+            val bytes = runCatching { java.util.Base64.getDecoder().decode(plain) }.getOrNull()?.takeIf { it.size == 32 } ?: return null
+            return RoomKey(bytes, tag)
+        }
+
         private fun admitKey(shared: ByteArray) =
             SecretKeySpec(MessageDigest.getInstance("SHA-256").digest("opentune/together/admit".toByteArray() + shared), "AES")
+
+        private fun p256Key(shared: ByteArray) =
+            SecretKeySpec(MessageDigest.getInstance("SHA-256").digest("opentune/together/admit/p256".toByteArray() + shared), "AES")
     }
 }
 

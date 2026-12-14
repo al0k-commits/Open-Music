@@ -1,8 +1,10 @@
 import SwiftUI
+import Combine
 
 /** Local appearance preferences; shared by the app and its player. */
 struct AppearanceView: View {
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var together: TogetherController
     @AppStorage("appearance.scheme") private var scheme = "system"
     @AppStorage("appearance.font") private var font = "system"
     @AppStorage("appearance.weight") private var weight = "regular"
@@ -17,6 +19,9 @@ struct AppearanceView: View {
     @State private var advanced = false
     @State private var cloudBusy = false
     @State private var cloudNote: String?
+    @State private var otpCode = ""
+    @State private var resendAt = Date.distantPast
+    @State private var clock = Date()
 
     var body: some View {
         Form {
@@ -33,6 +38,55 @@ struct AppearanceView: View {
                     Button("Sign out", role: .destructive) {
                         library.signOutCloud()
                         cloudNote = "Signed out"
+                    }
+                } else if library.cloudNeedsOtp {
+                    // Supabase mailed a 6-digit code: confirm it right here.
+                    Text("Verify your email")
+                        .font(.headline)
+                    Text("We emailed a 6-digit code to \(library.cloudPendingEmail ?? email). Enter it to finish signing in.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    TextField("6-digit code", text: $otpCode)
+                        .keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode)
+                        .onChange(of: otpCode) { entered in
+                            otpCode = String(entered.filter(\.isNumber).prefix(6))
+                        }
+                    Button(cloudBusy ? "Verifying…" : "Verify & Sign In") {
+                        cloudBusy = true
+                        Task {
+                            let res = await library.verifyCloudOTP(email: library.cloudPendingEmail ?? email, code: otpCode)
+                            cloudBusy = false
+                            switch res {
+                            case .success: cloudNote = "Email verified and synced"
+                            case let .failure(e): cloudNote = e.localizedDescription
+                            }
+                        }
+                    }
+                    .disabled(cloudBusy || otpCode.count != 6)
+                    HStack {
+                        Button(resendIn > 0 ? "Resend in \(resendIn)s" : "Resend code") {
+                            cloudBusy = true
+                            Task {
+                                let res = await library.resendCloudOTP(email: library.cloudPendingEmail ?? email)
+                                cloudBusy = false
+                                switch res {
+                                case .success:
+                                    resendAt = Date().addingTimeInterval(60)
+                                    cloudNote = "New code sent"
+                                case let .failure(e):
+                                    cloudNote = e.localizedDescription
+                                }
+                            }
+                        }
+                        .disabled(cloudBusy || resendIn > 0)
+                        Spacer()
+                        Button("Change email") {
+                            otpCode = ""
+                            cloudNote = nil
+                            library.backFromCloudOTP()
+                        }
+                        .disabled(cloudBusy)
                     }
                 } else {
                     Text(library.cloudConfigured ? "OpenMusic Cloud: Configured · Sign in or create an account" : "OpenMusic Cloud: Not configured")
@@ -65,7 +119,7 @@ struct AppearanceView: View {
                                 let res = await library.signInCloud(email: email, password: password)
                                 cloudBusy = false
                                 switch res {
-                                case .success: cloudNote = "Signed in and synced"
+                                case let .success(ok): cloudNote = ok ? "Signed in and synced" : "Check email for the 6-digit code"
                                 case let .failure(e): cloudNote = e.localizedDescription
                                 }
                             }
@@ -97,6 +151,20 @@ struct AppearanceView: View {
             }
             .onAppear {
                 if supaUrl.isEmpty && supaKey.isEmpty && !library.cloudConfigured { advanced = true }
+            }
+            Section {
+                Button { together.showingRoom = true } label: {
+                    HStack {
+                        Label("Listen Together", systemImage: "person.2.fill")
+                        Spacer()
+                        Text(together.isLive ? "In a room" : "Off")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Listen Together")
+            } footer: {
+                Text("Play the same song at the same moment with friends on Android, iPhone and the desktop. Needs the OpenMusic account above.")
             }
             Section {
                 Picker("Appearance", selection: $scheme) {
@@ -131,6 +199,12 @@ struct AppearanceView: View {
             }
         }
         .navigationTitle("Settings")
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { clock = $0 }
+    }
+
+    /** Seconds left before another code can be asked for. */
+    private var resendIn: Int {
+        max(0, Int(ceil(resendAt.timeIntervalSince(clock))))
     }
 
     private var chosenDesign: Font.Design { appFontDesign(font) }

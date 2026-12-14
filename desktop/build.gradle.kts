@@ -88,6 +88,7 @@ val sharedFromCore = listOf(
     "com/opentune/data/together/Nostr.kt",
     "com/opentune/data/together/Messages.kt",
     "com/opentune/data/together/RoomSession.kt",
+    "com/opentune/data/together/SupabaseRoom.kt",
     "com/opentune/data/together/VoiceFrames.kt",
     // Connect: encrypted device-to-device control and playback handoff over Nostr relays.
     "com/opentune/data/connect/ConnectGroup.kt",
@@ -395,7 +396,7 @@ compose.desktop {
             // OpenTune's, so installs over an OpenTune one upgrade it and keep its settings.
             packageName = "OpenMusic"
             // Installers need MAJOR.MINOR.BUILD with MAJOR above 0; the app's own version shows inside.
-            packageVersion = "1.0.0"
+            packageVersion = "1.0.1"
             description = "A music player for YouTube Music"
             vendor = "OpenMusic"
             // What jlink's scan suggests, plus scripting for Rhino, java.sql for the library, EC ciphers for HTTPS,

@@ -4,6 +4,8 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var together: TogetherController
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showPlayer = false
     @Namespace private var zoom
 
@@ -13,6 +15,12 @@ struct RootView: View {
             .animation(.spring(response: 0.42, dampingFraction: 0.86), value: player.current != nil)
             .modifier(PlayerPresentation(isPresented: $showPlayer, zoom: zoom))
             .background(Theme.background.ignoresSafeArea())
+            // Room invites: openmusic://together?code=… or the https invite.
+            .onOpenURL { together.open($0) }
+            .onChange(of: scenePhase) { phase in
+                if phase == .active { together.sceneBecameActive() }
+            }
+            .sheet(isPresented: $together.showingRoom) { TogetherView() }
             // Downloads run from any screen, so their failures are told from here.
             .alert("Download failed", isPresented: Binding(get: { library.downloadError != nil }, set: { if !$0 { library.downloadError = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -140,6 +148,7 @@ struct MiniPlayerPlacement: ViewModifier {
 struct MiniPlayer: View {
     @EnvironmentObject private var clock: PlaybackClock
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var together: TogetherController
     let zoom: Namespace.ID
     var inTabBar = false
     let open: () -> Void
@@ -165,7 +174,7 @@ struct MiniPlayer: View {
                 .id(song.videoId)
                 .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 Spacer(minLength: 4)
-                Button { player.toggle() } label: {
+                Button { together.roomToggle() } label: {
                     ZStack {
                         if player.isBuffering && !player.isPlaying {
                             ProgressView().scaleEffect(0.8)
@@ -180,7 +189,7 @@ struct MiniPlayer: View {
                 }
                 .buttonStyle(.pressable(0.86))
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-                Button { player.next() } label: {
+                Button { together.roomNext() } label: {
                     Image(systemName: "forward.fill").font(.system(size: 19)).frame(width: 38, height: 40).contentShape(Rectangle())
                 }
                 .buttonStyle(.pressable(0.86))
@@ -202,8 +211,8 @@ struct MiniPlayer: View {
                     .onChanged { v in if abs(v.translation.width) > abs(v.translation.height) { dragX = v.translation.width * 0.6 } }
                     .onEnded { v in
                         if v.translation.height < -30, abs(v.translation.height) > abs(v.translation.width) { open() }
-                        else if v.translation.width < -70 { player.next() }
-                        else if v.translation.width > 70 { player.previous() }
+                        else if v.translation.width < -70 { together.roomNext() }
+                        else if v.translation.width > 70 { together.roomPrevious() }
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { dragX = 0 }
                     }
             )

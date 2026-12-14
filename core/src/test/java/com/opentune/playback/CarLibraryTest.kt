@@ -7,6 +7,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import com.opentune.data.history.History
 import com.opentune.data.library.LibraryStore
+import com.opentune.data.model.SearchFilter
+import com.opentune.data.model.SearchResult
 import com.opentune.data.model.Song
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
@@ -14,6 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -121,5 +124,50 @@ class CarLibraryTest {
             .build()
         val queue = car.resolve(listOf(spoken), 0, 0L)
         assertEquals(songs.map { it.videoId }.toSet(), queue.mediaItems.map { it.mediaId }.toSet())
+    }
+
+    /** A car library whose search would fail loudly: what the phone has must answer first. */
+    private fun offlineCar(): CarLibrary = CarLibrary(context) { _, _ ->
+        fail("This request was on the phone; no search should run")
+        emptyList()
+    }
+
+    @Test
+    fun voiceAsksForLikedSongsWithoutSearching() = runBlocking {
+        val queue = offlineCar().voiceQueue("play my liked songs")
+        assertEquals(songs.map { it.videoId }, queue.map { it.videoId })
+    }
+
+    @Test
+    fun voicePlaysAPlaylistByNameBeforeSearching() = runBlocking {
+        val id = LibraryStore.createPlaylist("Chill Mix")
+        LibraryStore.addAllToPlaylist(id, songs)
+        val queue = offlineCar().voiceQueue("chill mix")
+        assertEquals(songs.map { it.videoId }, queue.map { it.videoId })
+    }
+
+    @Test
+    fun voiceFindsASongOnThePhoneBeforeSearching() = runBlocking {
+        val queue = offlineCar().voiceQueue("second two")
+        assertEquals(listOf(songs[1].videoId), queue.map { it.videoId })
+    }
+
+    @Test
+    fun voiceFallsBackToYouTubeForSomeoneNew() = runBlocking {
+        val found = Song("dddddddddd4", "New Song", "New Artist", null)
+        val asked = mutableListOf<String>()
+        val online = CarLibrary(context) { query, filter ->
+            asked += "$filter:$query"
+            if (filter == SearchFilter.ALL) listOf(SearchResult.TopTrack(found)) else emptyList()
+        }
+        val queue = online.voiceQueue("brand new artist")
+        assertEquals(listOf(found.videoId), queue.map { it.videoId })
+        assertEquals(listOf("ALL:brand new artist"), asked)
+    }
+
+    @Test
+    fun blankVoiceResumesWithThePhoneBeforeSearching() = runBlocking {
+        val queue = offlineCar().voiceQueue("")
+        assertEquals(songs.map { it.videoId }.toSet(), queue.map { it.videoId }.toSet())
     }
 }

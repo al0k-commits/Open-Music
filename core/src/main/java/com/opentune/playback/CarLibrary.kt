@@ -25,6 +25,7 @@ import com.opentune.data.model.ShelfItem
 import com.opentune.data.model.Song
 import com.opentune.data.model.artworkAt
 import com.opentune.data.subsonic.Subsonic
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -42,7 +43,13 @@ import java.util.concurrent.ConcurrentHashMap
  * into the plain queue items the rest of the app uses.
  */
 @UnstableApi
-class CarLibrary(private val context: Context) {
+class CarLibrary(
+    private val context: Context,
+    /** Where a typed or spoken search goes; a test hands in its own. */
+    private val searchMusic: suspend (String, SearchFilter) -> List<SearchResult> = { query, filter ->
+        MusicRepository.search(query, filter)
+    },
+) {
     /** The songs last listed under each node, for queueing a tapped song's list. */
     private val listed = ConcurrentHashMap<String, List<Song>>()
 
@@ -93,18 +100,33 @@ class CarLibrary(private val context: Context) {
     }
 
     suspend fun search(query: String, browser: MediaSession.ControllerInfo): List<MediaItem> {
-        val results = MusicRepository.search(query, SearchFilter.ALL)
-        val tracks = results.mapNotNull(::songOf)
+        val asked = query.trim()
+        val lower = asked.lowercase(Locale.ROOT)
+        // What the phone itself has comes first — its playlists, its liked and
+        // recently played songs — and YouTube Music's matches after.
+        val localLists = if (lower.isEmpty()) emptyList() else {
+            LibraryStore.playlists.value
+                .filter { it.name.lowercase(Locale.ROOT).contains(lower) }
+                .map { p ->
+                    folder(
+                        "$PLAYLIST${p.id}", p.name, com.opentune.i18n.Tr.f("{0} songs", p.songs.size),
+                        p.songs.firstOrNull()?.thumbnailUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST,
+                    )
+                }
+        }
+        val localTracks = if (lower.isEmpty()) emptyList() else localSongs(lower)
+        val results = runCatching { searchMusic(asked, SearchFilter.ALL) }.getOrDefault(emptyList())
+        val tracks = (localTracks + results.mapNotNull(::songOf)).distinctBy { it.videoId }
         listed[SEARCH] = tracks
-        val items = results.mapNotNull { result ->
+        val items = localLists + tracks.map { song(SEARCH, it) } + results.mapNotNull { result ->
             when (result) {
-                is SearchResult.TopTrack -> song(SEARCH, result.song)
-                is SearchResult.Track -> song(SEARCH, result.song)
+                is SearchResult.TopTrack, is SearchResult.Track -> null
                 is SearchResult.Browse -> browseFolder(result.item.browseId, result.item.title, result.item.subtitle, result.item.thumbnailUrl, null)
             }
-        }.take(MAX_SONGS)
-        grantArtwork(items, browser)
-        return items
+        }
+        val all = items.take(MAX_SONGS)
+        grantArtwork(all, browser)
+        return all
     }
 
     /**
@@ -116,7 +138,10 @@ class CarLibrary(private val context: Context) {
         val single = items.singleOrNull()
         if (single != null) {
             val query = single.requestMetadata.searchQuery
-            if (single.mediaId.isEmpty() && query != null) return voice(query)
+            // Media3 turns the Assistant's play-from-search into an item whose
+            // search query says what was asked; a blank one with no id means
+            // "play some music". Both resolve here, before any browsing.
+            if (query != null && (query.isNotBlank() || single.mediaId.isEmpty())) return voice(query)
             val (parent, videoId) = split(single.mediaId) ?: (null to single.mediaId)
             if (parent != null) {
                 val songs = listed[parent] ?: run {
@@ -160,16 +185,69 @@ class CarLibrary(private val context: Context) {
     }
 
     private suspend fun voice(query: String): MediaSession.MediaItemsWithStartPosition {
-        val songs = if (query.isBlank()) {
-            // "Play music": what was played lately, or the liked songs.
-            History.recents(History.records.value, MAX_SONGS).ifEmpty { LibraryStore.liked.value.map { it.toSong() } }.shuffled()
-        } else {
-            // The mixed search leads with YouTube's best match; songs only if it has none.
-            MusicRepository.search(query, SearchFilter.ALL).firstNotNullOfOrNull(::songOf)?.let(::listOf)
-                ?: MusicRepository.search(query, SearchFilter.SONGS).mapNotNull(::songOf).take(1)
-        }
+        val songs = voiceQueue(query)
         Log.d(TAG, "voice request \"$query\": ${songs.size} song(s)")
         return MediaSession.MediaItemsWithStartPosition(songs.map { it.toMediaItem() }, 0, 0L)
+    }
+
+    /**
+     * What a spoken request plays, the phone's own lists first: "liked songs",
+     * a playlist by its name, a song it already knows, and YouTube Music after.
+     * A blank request is "play music": where the person left off, or the liked
+     * songs when there is no history.
+     *
+     * @param focus what the Assistant said it was looking for
+     * (`MediaStore.EXTRA_MEDIA_FOCUS`), so "play <name>" prefers a playlist
+     * over a song that shares the name.
+     */
+    suspend fun voiceQueue(query: String, focus: String? = null): List<Song> {
+        val spoken = query.trim()
+        if (spoken.isEmpty()) {
+            return History.recents(History.records.value, MAX_SONGS).ifEmpty {
+                LibraryStore.liked.value.shuffled().map { it.toSong() }
+            }
+        }
+        val asked = spoken.lowercase(Locale.ROOT)
+        if (likedRequest(asked)) return LibraryStore.liked.value.map { it.toSong() }
+        playlistNamed(asked, wanted = focus?.contains("playlist") == true)?.let { return it }
+        localSong(asked)?.let { return listOf(it) }
+        // The mixed search leads with YouTube's best match; songs only if it has none.
+        return searchMusic(spoken, SearchFilter.ALL).firstNotNullOfOrNull(::songOf)?.let(::listOf)
+            ?: searchMusic(spoken, SearchFilter.SONGS).mapNotNull(::songOf).take(1)
+    }
+
+    /** "Play my liked songs", "play favourites": the one list with no page of its own to name. */
+    private fun likedRequest(asked: String): Boolean =
+        asked == "liked" || asked == "my likes" || asked == "liked songs" || asked == "my liked songs" ||
+            asked == "favorites" || asked == "favourites" || asked.contains("liked songs")
+
+    /** The person's own playlist a request names, if one does. */
+    private fun playlistNamed(asked: String, wanted: Boolean): List<Song>? {
+        val playlists = LibraryStore.playlists.value
+        val match = playlists.firstOrNull { it.name.lowercase(Locale.ROOT) == asked }
+            ?: playlists.firstOrNull {
+                val name = it.name.lowercase(Locale.ROOT)
+                name.length >= 3 && (name.contains(asked) || asked.contains(name))
+            }
+            ?: return null
+        // A vague word ("mix", "the") shouldn't take a request away from the song search.
+        if (!wanted && match.name.length < 3) return null
+        return match.songs.map { it.toSong() }.ifEmpty { null }
+    }
+
+    /** A song already on the phone that the request names by title and artist. */
+    private fun localSong(asked: String): Song? = localSongs(asked).firstOrNull()
+
+    /** Songs in the liked list and the recent history that match every asked word. */
+    private fun localSongs(asked: String): List<Song> {
+        val words = asked.split(Regex("\\s+")).filter { it.isNotBlank() && it !in FILLER_WORDS }
+        if (words.isEmpty()) return emptyList()
+        return (LibraryStore.liked.value.map { it.toSong() } + History.recents(History.records.value, MAX_SONGS))
+            .distinctBy { it.videoId }
+            .filter { song ->
+                val text = "${song.title} ${song.artist}".lowercase(Locale.ROOT)
+                words.all { text.contains(it) }
+            }
     }
 
     private suspend fun homeItems(): List<MediaItem> {
@@ -353,6 +431,11 @@ class CarLibrary(private val context: Context) {
         private const val HOME_FRESH_MS = 10 * 60 * 1000L
         /** Android Auto shows its search box when the root says so. */
         private const val EXTRA_SEARCH_SUPPORTED = "android.media.browse.SEARCH_SUPPORTED"
+        /** Words in a spoken request that say what to do, not what to find. */
+        private val FILLER_WORDS = setOf(
+            "play", "some", "a", "an", "the", "my", "by", "on", "of", "from",
+            "openmusic", "opentune", "music", "song", "songs",
+        )
     }
 }
 

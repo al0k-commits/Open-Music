@@ -1,0 +1,6 @@
+OpenMusic 1.0.1
+
+- Listen Together on iOS: start or join a room, share a code, link or QR, and hear the same song at the same moment as Android and Desktop
+- 6-digit email code verification when creating or signing in to an OpenMusic account
+- Playback fixes: corrected song length, seeking, and the end-of-song jump
+- Smaller fixes across syncing and the player

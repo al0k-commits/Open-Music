@@ -8,6 +8,7 @@ package com.opentune.data.together
 import android.content.Context
 import androidx.core.content.edit
 import com.opentune.data.model.Song
+import com.opentune.data.sync.OkHttpSupabaseTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
@@ -154,7 +156,14 @@ object Together {
             put("#t", JsonArray(listOf(JsonPrimitive(code.tag))))
             put("since", JsonPrimitive(System.currentTimeMillis() / 1000 - 10))
         }
-        session = RoomSession(code, clean, hosting, p, RelayPool(RELAYS, filter), _room, ::notice, main, askToJoin).also { it.start() }
+        session = RoomSession(code, clean, hosting, p, transportFor(code, filter), _room, ::notice, main, askToJoin).also { it.start() }
+    }
+
+    /** The relays the web player shares, and this computer's Supabase Realtime room when it has one. */
+    private fun transportFor(code: RoomCode, filter: JsonObject): RoomTransport {
+        val relays = RelayPool(RELAYS, filter)
+        val cfg = com.opentune.desktop.DesktopCloudSync.supabaseConfig ?: return relays
+        return RoomFanout(listOf(relays, SupabaseRoom(cfg, code, OkHttpSupabaseTransport, main)))
     }
 
     fun leave() {

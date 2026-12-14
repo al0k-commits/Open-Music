@@ -20,9 +20,12 @@ import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.HeartRating
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Rating
+import androidx.media3.common.ThumbRating
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -1424,8 +1427,9 @@ class PlaybackService : MediaLibraryService() {
         }
 
         /**
-         * "Resume" from the system's media controls or a Bluetooth play button
-         * when the app isn't running: the queue saved last time, where it was.
+         * "Resume" from the system's media controls, a Bluetooth play button or
+         * the Assistant when the app isn't running: the queue saved last time,
+         * where it was, or the liked songs when there is no queue to resume.
          */
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
@@ -1433,12 +1437,19 @@ class PlaybackService : MediaLibraryService() {
             isForPlayback: Boolean,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             val saved = QueueStore.load()
-                ?: return Futures.immediateFailedFuture(UnsupportedOperationException("Nothing to resume"))
-            val items = saved.songs.map { it.toSong().toMediaItem() }
-            if (items.isEmpty()) return Futures.immediateFailedFuture(UnsupportedOperationException("Nothing to resume"))
-            return Futures.immediateFuture(
-                MediaSession.MediaItemsWithStartPosition(items, saved.index.coerceIn(items.indices), saved.positionMs.coerceAtLeast(0)),
-            )
+            val resumed = saved?.songs.orEmpty().map { it.toSong().toMediaItem() }
+            if (resumed.isNotEmpty()) {
+                return Futures.immediateFuture(
+                    MediaSession.MediaItemsWithStartPosition(
+                        resumed,
+                        (saved?.index ?: 0).coerceIn(resumed.indices),
+                        (saved?.positionMs ?: 0L).coerceAtLeast(0),
+                    ),
+                )
+            }
+            val liked = LibraryStore.liked.value.shuffled().take(MAX_SENT_SONGS).map { it.toSong().toMediaItem() }
+            if (liked.isEmpty()) return Futures.immediateFailedFuture(UnsupportedOperationException("Nothing to resume"))
+            return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(liked, 0, 0L))
         }
 
         override fun onAddMediaItems(
@@ -1448,6 +1459,37 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
             mediaItems.map(car::toQueueItem).toMutableList(),
         )
+
+        /**
+         * "Hey Google, like this song": Media3 carries the Assistant's thumb as
+         * a rating; the heart on the song follows it.
+         */
+        override fun onSetRating(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaId: String,
+            rating: Rating,
+        ): ListenableFuture<SessionResult> = rate(session, mediaId, rating)
+
+        override fun onSetRating(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            rating: Rating,
+        ): ListenableFuture<SessionResult> = rate(session, session.player.currentMediaItem?.mediaId.orEmpty(), rating)
+
+        private fun rate(session: MediaSession, mediaId: String, rating: Rating): ListenableFuture<SessionResult> {
+            val current = session.player.currentMediaItem
+            val song = current?.takeIf { mediaId.isEmpty() || it.mediaId == mediaId }?.toSong()
+                ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            val liked = when (rating) {
+                is HeartRating -> rating.isHeart
+                is ThumbRating -> rating.isThumbsUp
+                else -> rating.isRated
+            }
+            LibraryStore.setLiked(song, liked)
+            refreshButtons()
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
 
         override fun onSetMediaItems(
             mediaSession: MediaSession,

@@ -13,6 +13,7 @@ import com.opentune.data.model.QueueTier
 import com.opentune.data.model.NOTIFICATION_ART_PX
 import com.opentune.data.model.Song
 import com.opentune.data.model.artworkAt
+import com.opentune.data.model.durationMillis
 import com.opentune.data.subsonic.Subsonic
 import com.opentune.data.radio.Radio
 import androidx.media3.common.MimeTypes
@@ -157,6 +158,7 @@ fun Song.toMediaItem(): MediaItem =
                         queueSource?.let { putString(EXTRA_SOURCE, it) }
                     },
                 )
+                .apply { if (durationMillis() > 0) setDurationMs(durationMillis()) }
                 .build(),
         )
         .build()

@@ -50,10 +50,13 @@ class SupabaseSyncClient(
             headers = baseHeaders(),
             body = body,
         )
+        // The account exists but its email was never confirmed: the app asks
+        // for the 6-digit code instead of calling this wrong credentials.
+        if (!res.isSuccessful && looksUnconfirmed(res.body)) throw EmailNotConfirmed(email.trim())
         return parseSession(res)
     }
 
-    suspend fun signUp(email: String, password: String, displayName: String? = null): SupabaseSession? {
+    suspend fun signUp(email: String, password: String, displayName: String? = null): SignUpResult {
         val cleanName = displayName?.trim()?.takeIf { it.isNotEmpty() }
         val body = buildJsonObject {
             put("email", email.trim())
@@ -72,16 +75,84 @@ class SupabaseSyncClient(
             throw SupabaseException(res.code, extractError(res.body))
         }
         val parsed = json.decodeFromString(AuthTokenResponse.serializer(), res.body)
-        if (parsed.accessToken == null || parsed.refreshToken == null || parsed.user == null) {
-            return null
+        if (parsed.accessToken == null || parsed.refreshToken == null) {
+            // "Confirm email" is on: Supabase mailed a 6-digit code instead
+            // of handing back a session.
+            return SignUpResult.NeedsEmailConfirmation(parsed.user?.email ?: email.trim())
         }
-        return SupabaseSession(
-            accessToken = parsed.accessToken,
-            refreshToken = parsed.refreshToken,
-            expiresAtEpochSec = parsed.expiresAt ?: ((System.currentTimeMillis() / 1000L) + (parsed.expiresIn ?: 3600L)),
-            user = parsed.user,
+        val user = parsed.user ?: throw SupabaseException(res.code, "Missing user")
+        return SignUpResult.SignedIn(
+            SupabaseSession(
+                accessToken = parsed.accessToken,
+                refreshToken = parsed.refreshToken,
+                expiresAtEpochSec = parsed.expiresAt ?: ((System.currentTimeMillis() / 1000L) + (parsed.expiresIn ?: 3600L)),
+                user = user,
+            ),
         )
     }
+
+    /**
+     * Confirms a sign-up with the 6-digit code Supabase emailed, and signs in.
+     * Throws [SupabaseException] with a message to show if the code is wrong.
+     */
+    suspend fun verifyEmailOtp(email: String, code: String): SupabaseSession {
+        val clean = email.trim()
+        val token = code.filter { it.isDigit() }
+        if (token.length !in 4..10) throw SupabaseException(400, INVALID_CODE_MESSAGE)
+        var res = verifyRequest(clean, token, "signup")
+        // Some projects record a sign-up's code as "email" rather than "signup".
+        if (!res.isSuccessful && res.code in 400..422) {
+            val retried = verifyRequest(clean, token, "email")
+            if (retried.isSuccessful || retried.code < 500) res = retried
+        }
+        if (!res.isSuccessful) {
+            val message = if (res.code in 400..499) INVALID_CODE_MESSAGE else extractError(res.body)
+            throw SupabaseException(res.code, message)
+        }
+        // A verified sign-up comes back as a full session; an already
+        // confirmed address can answer with just the user, so sign in after.
+        val parsed = runCatching { json.decodeFromString(AuthTokenResponse.serializer(), res.body) }.getOrNull()
+        if (parsed?.accessToken != null && parsed.refreshToken != null && parsed.user != null) {
+            return SupabaseSession(
+                accessToken = parsed.accessToken,
+                refreshToken = parsed.refreshToken,
+                expiresAtEpochSec = parsed.expiresAt ?: ((System.currentTimeMillis() / 1000L) + (parsed.expiresIn ?: 3600L)),
+                user = parsed.user,
+            )
+        }
+        throw SupabaseException(res.code, INVALID_CODE_MESSAGE)
+    }
+
+    /** Sends a fresh sign-up code to [email]. */
+    suspend fun resendSignUpOtp(email: String) {
+        val res = transport.request(
+            method = "POST",
+            url = "${config.normalizedUrl}/auth/v1/resend",
+            headers = baseHeaders(),
+            body = buildJsonObject {
+                put("email", email.trim())
+                put("type", "signup")
+            }.toString(),
+        )
+        requireSuccess(res)
+    }
+
+    private suspend fun verifyRequest(email: String, token: String, type: String) = transport.request(
+        method = "POST",
+        url = "${config.normalizedUrl}/auth/v1/verify",
+        headers = baseHeaders(),
+        body = buildJsonObject {
+            put("email", email)
+            put("token", token)
+            put("type", type)
+        }.toString(),
+    )
+
+    /** Whether an auth error says the address exists but was never confirmed. */
+    private fun looksUnconfirmed(body: String) =
+        body.contains("email_not_confirmed", ignoreCase = true) ||
+            body.contains("email not confirmed", ignoreCase = true) ||
+            body.contains("email_not_verified", ignoreCase = true)
 
     suspend fun refreshSession(refreshToken: String): SupabaseSession {
         val body = buildJsonObject {
@@ -460,3 +531,15 @@ class SupabaseSyncClient(
 }
 
 class SupabaseException(val statusCode: Int, message: String) : Exception("Supabase ($statusCode): $message")
+
+/** The message shown for a wrong, used or expired 6-digit code. */
+const val INVALID_CODE_MESSAGE = "Invalid or expired code. Double-check the 6-digit code or tap Resend."
+
+/** The account exists but its email hasn't been confirmed yet. */
+class EmailNotConfirmed(val email: String) : Exception("Email not confirmed")
+
+/** What a sign-up gave back: a session, or a mailed code still to enter. */
+sealed interface SignUpResult {
+    data class SignedIn(val session: SupabaseSession) : SignUpResult
+    data class NeedsEmailConfirmation(val email: String) : SignUpResult
+}

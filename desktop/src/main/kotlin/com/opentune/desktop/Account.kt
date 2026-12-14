@@ -65,6 +65,18 @@ internal fun AccountSection(integrations: @Composable () -> Unit) {
     var supaPass by remember { mutableStateOf("") }
     var supaStatus by remember { mutableStateOf<String?>(null) }
     var supaBusy by remember { mutableStateOf(false) }
+    var supaOtp by remember { mutableStateOf("") }
+    var resendAt by remember { mutableStateOf(0L) }
+    var clock by remember { mutableStateOf(System.currentTimeMillis()) }
+    if (cloud.needsOtp) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                clock = System.currentTimeMillis()
+                kotlinx.coroutines.delay(1_000)
+            }
+        }
+    }
+    val resendIn = ((resendAt - clock) / 1_000).coerceAtLeast(0)
 
     if (signingIn) SignInWithPhone { signingIn = false }
     Sections("Accounts & integrations") {
@@ -87,7 +99,41 @@ internal fun AccountSection(integrations: @Composable () -> Unit) {
                     RowAction("Sign out", onClick = { DesktopCloudSync.signOut(); supaStatus = "Signed out" })
                 }
             }
-            if (!cloud.signedIn) {
+            if (!cloud.signedIn && cloud.needsOtp) {
+                // Supabase mailed a 6-digit code: confirm it right here.
+                FieldRow("6-digit code", supaOtp, { entered -> supaOtp = entered.filter { it.isDigit() }.take(6) }, placeholder = "Code emailed to ${cloud.pendingEmail ?: supaEmail}", inset = ICON_INSET)
+                Row(Modifier.padding(start = ICON_INSET, end = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RowAction(
+                        if (supaBusy) "Verifying…" else "Verify",
+                        onClick = {
+                            if (supaBusy || supaOtp.length != 6) return@RowAction
+                            supaBusy = true
+                            scope.launch {
+                                val res = DesktopCloudSync.verifyEmail(cloud.pendingEmail ?: supaEmail, supaOtp)
+                                supaBusy = false
+                                supaStatus = res.fold(onSuccess = { "Email verified and synced" }, onFailure = { it.message ?: "Invalid or expired code" })
+                            }
+                        },
+                        enabled = !supaBusy && supaOtp.length == 6,
+                    )
+                    RowAction(
+                        if (resendIn > 0L) "Resend in ${resendIn}s" else "Resend code",
+                        onClick = {
+                            supaBusy = true
+                            scope.launch {
+                                val res = DesktopCloudSync.resendOtp(cloud.pendingEmail ?: supaEmail)
+                                supaBusy = false
+                                res.fold(
+                                    onSuccess = { resendAt = System.currentTimeMillis() + 60_000; supaStatus = "New code sent" },
+                                    onFailure = { supaStatus = it.message ?: "Couldn't resend the code" },
+                                )
+                            }
+                        },
+                        enabled = !supaBusy && resendIn == 0L,
+                    )
+                    RowAction("Change email", onClick = { supaOtp = ""; supaStatus = null; DesktopCloudSync.backFromOtp() }, enabled = !supaBusy)
+                }
+            } else if (!cloud.signedIn) {
                 FieldRow("Display Name", supaName, { supaName = it }, placeholder = "Your name (for new accounts)", inset = ICON_INSET)
                 FieldRow("Email", supaEmail, { supaEmail = it }, placeholder = "you@example.com", inset = ICON_INSET)
                 FieldRow("Password", supaPass, { supaPass = it }, placeholder = "Password", secret = true, inset = ICON_INSET)
@@ -101,7 +147,10 @@ internal fun AccountSection(integrations: @Composable () -> Unit) {
                             scope.launch {
                                 val res = DesktopCloudSync.signIn(supaEmail, supaPass)
                                 supaBusy = false
-                                supaStatus = res.fold(onSuccess = { "Signed in and synced" }, onFailure = { it.message ?: "Sign-in failed" })
+                                supaStatus = res.fold(
+                                    onSuccess = { ok -> if (ok) "Signed in and synced" else "Enter the 6-digit code we emailed you" },
+                                    onFailure = { it.message ?: "Sign-in failed" },
+                                )
                             }
                         },
                         enabled = !supaBusy,
@@ -116,7 +165,7 @@ internal fun AccountSection(integrations: @Composable () -> Unit) {
                                 val res = DesktopCloudSync.signUp(supaEmail, supaPass, supaName)
                                 supaBusy = false
                                 supaStatus = res.fold(
-                                    onSuccess = { ok -> if (ok) "Account created and synced" else "Check your email to confirm, then sign in" },
+                                    onSuccess = { ok -> if (ok) "Account created and synced" else "Enter the 6-digit code we emailed you" },
                                     onFailure = { it.message ?: "Sign-up failed" },
                                 )
                             }
