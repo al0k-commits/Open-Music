@@ -1211,7 +1211,7 @@ public final class TogetherSession: @unchecked Sendable {
             $0.hostName = myName
             $0.members = memberList()
             $0.askToJoin = askToJoin
-            $0.phase = transportConnected ? .live : .connecting
+            $0.phase = $0.relays > 0 ? .live : .connecting
         }
         notice("Room open. Share the code so friends can join.")
         loops.append(Task { [weak self] in
@@ -1660,8 +1660,10 @@ public final class TogetherSession: @unchecked Sendable {
 
     private func mutate(_ change: (inout TogetherState) -> Void) {
         lock.lock()
-        change(&state)
-        let snapshot = state
+        var next = state
+        change(&next)
+        state = next
+        let snapshot = next
         lock.unlock()
         onState?(snapshot)
     }
