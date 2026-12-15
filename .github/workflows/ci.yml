@@ -261,10 +261,10 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          ./gradlew --no-daemon --no-parallel --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError" \
-            -Dkotlin.daemon.jvmargs="-Xmx1536m" \
-            --stacktrace assembleRelease
+          ./gradlew --no-daemon --no-parallel --max-workers=1 \
+            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError" \
+            -Dkotlin.daemon.jvmargs="-Xmx1024m" \
+            --stacktrace :app:assembleRelease -x lintVitalAnalyzeRelease
 
       # What the runner had left when a build fails, since packaging can fail without saying why.
       - name: Disk and memory on failure

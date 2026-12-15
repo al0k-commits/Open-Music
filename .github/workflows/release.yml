@@ -157,7 +157,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --no-parallel --max-workers=2 \
+          ./gradlew --no-daemon --no-parallel --max-workers=1 \
             -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError" \
             -Dkotlin.daemon.jvmargs="-Xmx1536m" \
             :app:assembleRelease -x lintVitalAnalyzeRelease

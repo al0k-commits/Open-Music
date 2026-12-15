@@ -487,10 +487,10 @@ public struct TogetherHostState: Hashable, Sendable {
     }
 
     init?(json: [String: Any]) {
-        guard let seq = json["seq"] as? Int64 ?? (json["seq"] as? Int).map { Int64($0) },
+        guard let seq = json["seq"] as? Int64 ?? (json["seq"] as? Int).map(Int64.init),
               let host = json["host"] as? String,
-              let pos = json["pos"] as? Int64 ?? (json["pos"] as? Int).map { Int64($0) },
-              let at = json["at"] as? Int64 ?? (json["at"] as? Int).map { Int64($0) }
+              let pos = json["pos"] as? Int64 ?? (json["pos"] as? Int).map(Int64.init),
+              let at = json["at"] as? Int64 ?? (json["at"] as? Int).map(Int64.init)
         else { return nil }
         self.init(
             seq: seq,
@@ -602,7 +602,7 @@ public enum TogetherMsg: Sendable {
             return .pending(to: to, host: obj["host"] as? String ?? "")
         case "admit":
             guard let to = obj["to"] as? String, let key = obj["key"] as? String,
-                  let epoch = obj["epoch"] as? Int ?? (obj["epoch"] as? Int64).map { Int($0) }
+                  let epoch = obj["epoch"] as? Int ?? (obj["epoch"] as? Int64).map(Int.init)
             else { return nil }
             return .admit(to: to, key: key, epoch: epoch, host: obj["host"] as? String ?? "", eph: obj["eph"] as? String)
         case "deny":
@@ -694,7 +694,7 @@ public struct TogetherEvent: Sendable {
         self.init(
             id: id,
             pubkey: pubkey,
-            createdAt: (obj["created_at"] as? Int64) ?? (obj["created_at"] as? Int).map { Int64($0) } ?? 0,
+            createdAt: (obj["created_at"] as? Int64) ?? (obj["created_at"] as? Int).map(Int64.init) ?? 0,
             kind: (obj["kind"] as? Int) ?? 0,
             tags: (obj["tags"] as? [[String]]) ?? [],
             content: content,
@@ -1027,7 +1027,8 @@ public final class TogetherSession: @unchecked Sendable {
         self.player = player
         self.transport = transport
         self.crypto = crypto
-        self.identity = identity ?? crypto.newIdentity()
+        let resolvedIdentity = identity ?? crypto.newIdentity()
+        self.identity = resolvedIdentity
         self.askToJoin = askToJoin
         self.now = clock
         if hosting {
@@ -1039,9 +1040,9 @@ public final class TogetherSession: @unchecked Sendable {
             code: code,
             phase: .connecting,
             hosting: hosting,
-            myId: identity.id,
+            myId: resolvedIdentity.id,
             hostName: hosting ? myName : nil,
-            members: hosting ? [TogetherMember(id: identity.id, name: myName, host: true)] : [],
+            members: hosting ? [TogetherMember(id: resolvedIdentity.id, name: myName, host: true)] : [],
             requests: [],
             open: false,
             track: nil,
