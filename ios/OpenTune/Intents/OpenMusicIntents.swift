@@ -325,41 +325,39 @@ struct LikeCurrentSongIntent: AudioPlaybackIntent {
 @available(iOS 16.0, *)
 struct OpenMusicShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        [
-            AppShortcut(
-                intent: PlayMusicIntent(),
-                phrases: [
-                    "Play music in \(.applicationName)",
-                    "Play a song in \(.applicationName)",
-                ],
-                shortTitle: "Play Music",
-                systemImageName: "play.circle"
-            ),
-            AppShortcut(
-                intent: PlayPlaylistIntent(),
-                phrases: ["Play \(\.$playlist) in \(.applicationName)"],
-                shortTitle: "Play Playlist",
-                systemImageName: "music.note.list"
-            ),
-            AppShortcut(
-                intent: PlayLikedSongsIntent(),
-                phrases: ["Play liked songs in \(.applicationName)"],
-                shortTitle: "Play Liked Songs",
-                systemImageName: "heart.fill"
-            ),
-            AppShortcut(
-                intent: ResumeOpenMusicIntent(),
-                phrases: ["Resume \(.applicationName)"],
-                shortTitle: "Resume",
-                systemImageName: "play.fill"
-            ),
-            AppShortcut(
-                intent: NextTrackOpenMusicIntent(),
-                phrases: ["Next song in \(.applicationName)"],
-                shortTitle: "Next Song",
-                systemImageName: "forward.fill"
-            ),
-        ]
+        AppShortcut(
+            intent: PlayMusicIntent(),
+            phrases: [
+                "Play music in \(.applicationName)",
+                "Play a song in \(.applicationName)",
+            ],
+            shortTitle: "Play Music",
+            systemImageName: "play.circle"
+        )
+        AppShortcut(
+            intent: PlayPlaylistIntent(),
+            phrases: ["Play \(\.$playlist) in \(.applicationName)"],
+            shortTitle: "Play Playlist",
+            systemImageName: "music.note.list"
+        )
+        AppShortcut(
+            intent: PlayLikedSongsIntent(),
+            phrases: ["Play liked songs in \(.applicationName)"],
+            shortTitle: "Play Liked Songs",
+            systemImageName: "heart.fill"
+        )
+        AppShortcut(
+            intent: ResumeOpenMusicIntent(),
+            phrases: ["Resume \(.applicationName)"],
+            shortTitle: "Resume",
+            systemImageName: "play.fill"
+        )
+        AppShortcut(
+            intent: NextTrackOpenMusicIntent(),
+            phrases: ["Next song in \(.applicationName)"],
+            shortTitle: "Next Song",
+            systemImageName: "forward.fill"
+        )
     }
 }
 #endif
