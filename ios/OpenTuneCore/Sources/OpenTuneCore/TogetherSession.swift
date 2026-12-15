@@ -571,7 +571,7 @@ public enum TogetherMsg: Sendable {
 
     /// The text one of these is on the wire as, inside the sealed content.
     public var encoded: String {
-        guard let data = try? JSONSerialization.data(withJSONObject: json) else { return "{}" }
+        guard let data = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]) else { return "{}" }
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 
@@ -765,7 +765,7 @@ public final class SupabaseTogetherTransport: TogetherTransport, @unchecked Send
             "payload": ["type": "broadcast", "event": "together", "payload": event.json],
             "ref": nextRef(),
         ]
-        guard let data = try? JSONSerialization.data(withJSONObject: frame),
+        guard let data = try? JSONSerialization.data(withJSONObject: frame, options: [.sortedKeys]),
               let text = String(data: data, encoding: .utf8)
         else { return false }
         socket.send(.string(text)) { _ in }
@@ -862,7 +862,7 @@ public final class SupabaseTogetherTransport: TogetherTransport, @unchecked Send
     }
 
     private func send(_ socket: URLSessionWebSocketTask, _ frame: [String: Any]) {
-        guard let data = try? JSONSerialization.data(withJSONObject: frame),
+        guard let data = try? JSONSerialization.data(withJSONObject: frame, options: [.sortedKeys]),
               let text = String(data: data, encoding: .utf8)
         else { return }
         socket.send(.string(text)) { _ in }
