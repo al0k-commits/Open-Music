@@ -273,7 +273,7 @@ public actor Innertube {
             isHLS: false, mimeType: Optional(best).s("mimeType"),
             bitrate: best["bitrate"]?.doubleValue.map { Int($0) },
             loudnessDb: response.o("playerConfig").o("audioConfig")?["loudnessDb"]?.doubleValue,
-            durationMs: response.o("videoDetails").s("lengthSeconds").flatMap { Int64($0) }.map { $0 * 1000 },
+            durationMs: durationMs(response, format: best),
             contentLength: length,
             source: Self.webRemixSource
         )
@@ -283,7 +283,6 @@ public actor Innertube {
     static func candidates(_ response: JSON, client: PlayerClient) -> [Stream] {
         let data = response.o("streamingData")
         let loudness = response.o("playerConfig").o("audioConfig")?["loudnessDb"]?.doubleValue
-        let durationMs = response.o("videoDetails").s("lengthSeconds").flatMap { Int64($0) }.map { $0 * 1000 }
         let headers = ["User-Agent": client.userAgent]
         let label = client.name == "IOS" ? client.name : "\(client.name) \(client.version)"
         var found: [Stream] = []
@@ -294,14 +293,33 @@ public actor Innertube {
         if let best = audio.max(by: { ($0["bitrate"]?.doubleValue ?? 0) < ($1["bitrate"]?.doubleValue ?? 0) }),
            let s = Optional(best).s("url"), let url = URL(string: s) {
             found.append(Stream(url: url, headers: headers, isHLS: false, mimeType: Optional(best).s("mimeType"),
-                                bitrate: best["bitrate"]?.doubleValue.map { Int($0) }, loudnessDb: loudness, durationMs: durationMs,
+                                bitrate: best["bitrate"]?.doubleValue.map { Int($0) }, loudnessDb: loudness,
+                                durationMs: durationMs(response, format: best),
                                 contentLength: Optional(best).s("contentLength").flatMap { Int64($0) }, source: "\(label) file"))
         }
         if let hls = data.s("hlsManifestUrl"), let url = URL(string: hls) {
             found.append(Stream(url: url, headers: headers, isHLS: true, mimeType: "application/x-mpegURL", bitrate: nil,
-                                loudnessDb: loudness, durationMs: durationMs, source: "\(label) hls"))
+                                loudnessDb: loudness, durationMs: durationMs(response, format: nil), source: "\(label) hls"))
         }
         return found
+    }
+
+    /**
+     * The song's length from the player response: `videoDetails.lengthSeconds`,
+     * else the chosen format's `approxDurationMs`, else the `dur=` its URL
+     * carries. Any of the three is more trustworthy than what AVPlayer makes of
+     * the container, which can be indefinite or twice the real rate.
+     */
+    static func durationMs(_ response: JSON, format: JSON?) -> Int64? {
+        if let seconds = response.o("videoDetails")?["lengthSeconds"]?.doubleValue, seconds > 0 {
+            return Int64(seconds * 1000)
+        }
+        if let ms = format?["approxDurationMs"]?.doubleValue, ms > 0 { return Int64(ms) }
+        if let url = format.flatMap({ Optional($0).s("url") }),
+           let seconds = StreamCipherData.durationSeconds(in: url), seconds > 0 {
+            return Int64(seconds * 1000)
+        }
+        return nil
     }
 
     /** Kept for the downloader and older callers: the first stream a response offers, unchecked. */
@@ -336,7 +354,10 @@ public actor Innertube {
         let (segmentCode, _) = try await fetch(segments[segments.count / 2], userAgent: ua)
         guard segmentCode == 200 || segmentCode == 206 else { throw Failure.refused(segmentCode) }
         return Stream(url: playlistURL, headers: stream.headers, isHLS: true, mimeType: stream.mimeType, bitrate: stream.bitrate,
-                      loudnessDb: stream.loudnessDb, durationMs: stream.durationMs, contentLength: nil, source: stream.source)
+                      loudnessDb: stream.loudnessDb,
+                      // The playlist's own segment lengths are the real song length.
+                      durationMs: PlaybackTimeline.hlsDuration(media).map { Int64($0 * 1000) } ?? stream.durationMs,
+                      contentLength: nil, source: stream.source)
     }
 
     /** A GET with this session (so it leaves from the same address the stream was minted for), and its status. */

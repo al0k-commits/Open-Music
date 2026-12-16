@@ -10,6 +10,7 @@ struct AppearanceView: View {
     @AppStorage("appearance.weight") private var weight = "regular"
     @AppStorage("player.background") private var background = "artwork"
     @AppStorage("player.lyricsPreview") private var lyricsPreview = true
+    @AppStorage("audio.preferJioSaavn") private var preferJioSaavn = true
 
     @State private var supaUrl = ""
     @State private var supaKey = ""
@@ -188,6 +189,13 @@ struct AppearanceView: View {
                     Text("Bold").tag("bold")
                 }
                 Text("OpenMusic").font(.system(size: 28, weight: chosenWeight, design: chosenDesign))
+            }
+            Section {
+                Toggle("Prefer JioSaavn audio", isOn: $preferJioSaavn)
+            } header: {
+                Text("Audio")
+            } footer: {
+                Text("Plays JioSaavn's 320 kbps AAC when it has the exact recording, and falls back to YouTube's stream otherwise. Applies to playback and downloads.")
             }
             Section("Player") {
                 Picker("Background", selection: $background) {

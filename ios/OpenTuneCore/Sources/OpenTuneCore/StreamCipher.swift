@@ -106,6 +106,11 @@ public enum StreamCipherData {
         URLComponents(string: url)?.queryItems?.first { $0.name == "n" }?.value
     }
 
+    /** The `dur` (length in seconds) in [url], if it has one. */
+    public static func durationSeconds(in url: String) -> Double? {
+        URLComponents(string: url)?.queryItems?.first { $0.name == "dur" }?.value.flatMap { Double($0) }
+    }
+
     /** [url] with each of [replacing] set (replaced in place when already there) and [appending] added. */
     public static func url(_ url: String, setting values: [(String, String)]) -> URL? {
         guard var parts = URLComponents(string: url) else { return nil }

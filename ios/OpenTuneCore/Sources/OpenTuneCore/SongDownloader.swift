@@ -6,7 +6,8 @@ import FoundationNetworking
 /**
  * Saves a song's audio file for listening offline. YouTube slows a stream
  * fetched in one request to the speed it plays at, so the file is fetched in
- * pieces with its `range` parameter, as the Android app does.
+ * pieces with its `range` parameter, as the Android app does. JioSaavn's CDN
+ * takes the same pieces as a `Range` header instead.
  */
 public enum SongDownloader {
     public enum Failure: Error, CustomStringConvertible, Sendable {
@@ -53,6 +54,31 @@ public enum SongDownloader {
         progress: @Sendable (Double) -> Void = { _ in }
     ) async throws -> Int64 {
         guard !stream.isHLS else { throw Failure.notAFile }
+        return try await fetch(
+            url: stream.url, headers: stream.headers, contentLength: stream.contentLength,
+            queryRange: true, to: file, session: session, progress: progress
+        )
+    }
+
+    /**
+     * Fetches a plain file (JioSaavn's AAC) into [file], taking each piece's
+     * byte range in the `Range` header, which its CDN honours.
+     */
+    @discardableResult
+    public static func fetch(
+        url: URL, headers: [String: String] = [:], contentLength: Int64?, to file: URL,
+        session: URLSession = .shared, progress: @Sendable (Double) -> Void = { _ in }
+    ) async throws -> Int64 {
+        try await fetch(
+            url: url, headers: headers, contentLength: contentLength,
+            queryRange: false, to: file, session: session, progress: progress
+        )
+    }
+
+    private static func fetch(
+        url source: URL, headers: [String: String], contentLength: Int64?, queryRange: Bool,
+        to file: URL, session: URLSession, progress: @Sendable (Double) -> Void
+    ) async throws -> Int64 {
         let partial = file.appendingPathExtension("part")
         try? FileManager.default.removeItem(at: partial)
         guard FileManager.default.createFile(atPath: partial.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
@@ -60,10 +86,13 @@ public enum SongDownloader {
             let handle = try FileHandle(forWritingTo: partial)
             defer { try? handle.close() }
             var written: Int64 = 0
-            if let total = stream.contentLength, total > 0 {
+            if let total = contentLength, total > 0 {
                 for range in ranges(total: total) {
                     try Task.checkCancellation()
-                    let data = try await get(url(stream.url, range: range), stream.headers, session)
+                    // YouTube takes its range in the query, so a server that
+                    // ignored the header couldn't send the whole song.
+                    let target = queryRange ? url(source, range: range) : source
+                    let data = try await get(target, headers, range: queryRange ? nil : range, session)
                     try handle.write(contentsOf: data)
                     written += Int64(data.count)
                     progress(min(1, Double(written) / Double(total)))
@@ -71,7 +100,7 @@ public enum SongDownloader {
                     if Int64(data.count) < Int64(range.count) { break }
                 }
             } else {
-                let data = try await get(stream.url, stream.headers, session)
+                let data = try await get(source, headers, range: nil, session)
                 try handle.write(contentsOf: data)
                 written = Int64(data.count)
                 progress(1)
@@ -79,7 +108,7 @@ public enum SongDownloader {
             guard written > 0 else { throw Failure.empty }
             try? handle.close()
             try? FileManager.default.removeItem(at: file)
-            try FileManager.default.moveItem(at: partial, to: file)
+            try? FileManager.default.moveItem(at: partial, to: file)
             return written
         } catch {
             try? FileManager.default.removeItem(at: partial)
@@ -87,9 +116,12 @@ public enum SongDownloader {
         }
     }
 
-    private static func get(_ url: URL, _ headers: [String: String], _ session: URLSession) async throws -> Data {
+    private static func get(
+        _ url: URL, _ headers: [String: String], range: ClosedRange<Int64>?, _ session: URLSession
+    ) async throws -> Data {
         var request = URLRequest(url: url, timeoutInterval: 30)
         for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
+        if let range { request.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range") }
         let (data, response) = try await session.data(for: request)
         if let code = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(code) { throw Failure.badResponse(code) }
         return data

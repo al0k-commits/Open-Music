@@ -26,6 +26,38 @@ final class PlaybackTimelineTests: XCTestCase {
         XCTAssertEqual(PlaybackTimeline.resolveDuration(reported: nil, expected: nil), 0, accuracy: 0.001)
     }
 
+    func testAContainerAFewSecondsTooLongIsClamped() {
+        // +8 and +15 seconds are padded containers, not longer songs.
+        XCTAssertEqual(PlaybackTimeline.resolveDuration(reported: 222, expected: 214), 214, accuracy: 0.001)
+        XCTAssertEqual(PlaybackTimeline.resolveDuration(reported: 229, expected: 214), 214, accuracy: 0.001)
+        // Up to two seconds is rounding, and is believed.
+        XCTAssertEqual(PlaybackTimeline.resolveDuration(reported: 216, expected: 214), 216, accuracy: 0.001)
+        XCTAssertEqual(PlaybackTimeline.resolveDuration(reported: 217, expected: 214), 214, accuracy: 0.001)
+    }
+
+    func testTheStreamLengthStandsInForMissingMetadata() {
+        // A song with no "3:34" text: the player passes the source's own length
+        // as the expected one, so a doubled container still stops at the song.
+        XCTAssertEqual(PlaybackTimeline.resolveDuration(reported: 428, expected: 214), 214, accuracy: 0.001)
+    }
+
+    func testHlsPlaylistLengthIsTheSumOfItsSegments() {
+        let media = """
+        #EXTM3U
+        #EXT-X-VERSION:3
+        #EXTINF:4.0,
+        a.aac
+        #EXTINF:4.0,
+        b.aac
+        #EXTINF:3.5,
+        c.aac
+        #EXT-X-ENDLIST
+        """
+        XCTAssertEqual(PlaybackTimeline.hlsDuration(media) ?? 0, 11.5, accuracy: 0.001)
+        // A master playlist has no segment lengths.
+        XCTAssertNil(PlaybackTimeline.hlsDuration("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=128000\nlow.m3u8"))
+    }
+
     func testPositionIsHeldInsideTheSong() {
         XCTAssertEqual(PlaybackTimeline.clamp(12.5, duration: 214), 12.5, accuracy: 0.001)
         XCTAssertEqual(PlaybackTimeline.clamp(400, duration: 214), 214, accuracy: 0.001)

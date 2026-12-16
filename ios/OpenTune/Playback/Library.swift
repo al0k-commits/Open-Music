@@ -549,15 +549,33 @@ final class Library: ObservableObject {
             downloadTasks[id] = Task { [weak self] in
                 guard let self else { return }
                 do {
-                    let stream = try await Innertube.shared.stream(id, filesOnly: true)
-                    let ext = (stream.mimeType ?? "").contains("mp4") ? "m4a" : "audio"
-                    let name = id + "." + ext
-                    let bytes = try await SongDownloader.fetch(stream, to: self.store.downloadsFolder.appendingPathComponent(name)) { fraction in
-                        Task { @MainActor [weak self] in
-                            if self?.downloading[id] != nil { self?.downloading[id] = fraction }
+                    var name = id + ".m4a"
+                    var loudness: Double?
+                    var bytes: Int64
+                    // JioSaavn's 320 kbps file saves as the same AAC the
+                    // Android app keeps, when it has the exact recording.
+                    if AudioSourcePreferences.preferJioSaavn,
+                       let track = await JioSaavnSource.resolve(song, deadline: 15) {
+                        bytes = try await SongDownloader.fetch(
+                            url: track.url, headers: track.headers, contentLength: track.contentLength,
+                            to: self.store.downloadsFolder.appendingPathComponent(name)
+                        ) { fraction in
+                            Task { @MainActor [weak self] in
+                                if self?.downloading[id] != nil { self?.downloading[id] = fraction }
+                            }
+                        }
+                    } else {
+                        let stream = try await Innertube.shared.stream(id, filesOnly: true)
+                        let ext = (stream.mimeType ?? "").contains("mp4") ? "m4a" : "audio"
+                        name = id + "." + ext
+                        loudness = stream.loudnessDb
+                        bytes = try await SongDownloader.fetch(stream, to: self.store.downloadsFolder.appendingPathComponent(name)) { fraction in
+                            Task { @MainActor [weak self] in
+                                if self?.downloading[id] != nil { self?.downloading[id] = fraction }
+                            }
                         }
                     }
-                    self.store.addDownload(DownloadedSong(song: song, fileName: name, bytes: bytes, loudnessDb: stream.loudnessDb))
+                    self.store.addDownload(DownloadedSong(song: song, fileName: name, bytes: bytes, loudnessDb: loudness))
                 } catch is CancellationError {
                 } catch {
                     if !Task.isCancelled, !self.muteDownloadErrors { self.downloadError = "Couldn't save “\(song.title)”. \(error)" }

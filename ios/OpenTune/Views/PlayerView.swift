@@ -134,6 +134,11 @@ struct PlayerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(song.title).font(.title3.weight(.semibold)).lineLimit(1)
                     SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .title3)
+                    if let source = player.audioSource {
+                        Text(source)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
                 }
                 .id(song.videoId)
                 .transition(.opacity.combined(with: .offset(y: 6)))
@@ -160,6 +165,11 @@ struct PlayerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(song.title).font(.headline).lineLimit(1)
                     SubtitleLine(text: song.artist, explicit: song.isExplicit == true, font: .subheadline)
+                    if let source = player.audioSource {
+                        Text(source)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
                 }
                 Spacer(minLength: 8)
                 likeButton(song)

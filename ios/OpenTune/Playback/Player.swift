@@ -36,6 +36,8 @@ final class Player: ObservableObject {
         set { clock.position = newValue }
     }
     @Published private(set) var duration: Double = 0
+    /** Where the audio came from ("JioSaavn", "YouTube"), nil until it resolves. */
+    @Published private(set) var audioSource: String?
     @Published private(set) var error: String?
     @Published private(set) var lyrics: Lyrics?
     @Published private(set) var lyricsLoading = false
@@ -97,6 +99,8 @@ final class Player: ObservableObject {
     /** The item in the player now, and whether its end has been handled already. */
     private var activeItem: AVPlayerItem?
     private var endHandled = false
+    /** The source's own length for the song playing: JioSaavn's, or the stream's. It outranks the metadata's. */
+    private var streamDuration: Double?
     /** The song's loudness level, and the sleep timer's fade on top of it. */
     private var baseVolume: Float = 1
     private var fade: Float = 1
@@ -316,6 +320,8 @@ final class Player: ObservableObject {
         countedPlay = false
         endHandled = false
         activeItem = nil
+        streamDuration = nil
+        audioSource = nil
         position = at ?? 0
         duration = Double(song.durationMs) / 1000
         isBuffering = true
@@ -347,16 +353,37 @@ final class Player: ObservableObject {
         loadTask = Task { [weak self] in
             do {
                 let tried = self?.triedSources ?? []
+                // JioSaavn first, when it's on: the same 320 kbps AAC the
+                // Android and desktop apps play. A miss is not an error; the
+                // YouTube stream answers next, at once. The wait is short so a
+                // slow catalogue never holds up a song.
+                if tried.isEmpty, AudioSourcePreferences.preferJioSaavn,
+                   let track = await JioSaavnSource.resolve(song, deadline: 3) {
+                    guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
+                    self.triedSources.insert(track.source)
+                    self.audioSource = track.source
+                    self.streamDuration = track.durationSeconds > 0 ? track.durationSeconds : nil
+                    let asset = AVURLAsset(url: track.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+                    let item = AVPlayerItem(asset: asset)
+                    item.preferredForwardBufferDuration = 30
+                    self.setLoudness(nil)
+                    self.start(item, playing: play, at: resumeAt)
+                    return
+                }
                 let stream = try await Innertube.shared.stream(song.videoId, skipping: tried)
                 guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
                 self.triedSources.insert(stream.source)
+                self.audioSource = stream.isHLS ? "YouTube HLS" : "YouTube"
                 var options: [String: Any] = [AVURLAssetPreferPreciseDurationAndTimingKey: true]
                 if let ua = stream.userAgent { options[AVURLAssetHTTPUserAgentKey] = ua }
                 let asset = AVURLAsset(url: stream.url, options: options)
                 let item = AVPlayerItem(asset: asset)
                 item.preferredForwardBufferDuration = 30
                 self.setLoudness(stream.loudnessDb)
-                if let ms = stream.durationMs, ms > 0 { self.duration = Double(ms) / 1000 }
+                if let ms = stream.durationMs, ms > 0 {
+                    self.streamDuration = Double(ms) / 1000
+                    self.duration = Double(ms) / 1000
+                }
                 self.start(item, playing: play, at: resumeAt)
             } catch {
                 guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
@@ -415,8 +442,29 @@ final class Player: ObservableObject {
         endHandled = false
         observe(item)
         player.replaceCurrentItem(with: item)
+        // A file already prepared (an offline song) is ready before the
+        // observer sees a change, so take its length now too.
+        if item.status == .readyToPlay { applyDuration(to: item) }
         if let resumeAt { player.seek(to: CMTime(seconds: resumeAt, preferredTimescale: 600)) }
         if playing { player.play() } else { isBuffering = false }
+    }
+
+    /**
+     * The song's finite length from the item, held to the source's own length
+     * (JioSaavn's duration, the player's lengthSeconds, an HLS playlist's
+     * segments) and the metadata after that. The end is the real end, not the
+     * trailing silence an inflated container adds.
+     */
+    private func applyDuration(to item: AVPlayerItem) {
+        guard activeItem === item else { return }
+        let expected = streamDuration ?? current.map { Double($0.durationMs) / 1000 }
+        let reported = item.duration.isNumeric ? item.duration.seconds : nil
+        let finite = PlaybackTimeline.resolveDuration(reported: reported, expected: expected)
+        guard finite > 0 else { return }
+        duration = finite
+        streamDuration = finite
+        item.forwardPlaybackEndTime = CMTime(seconds: finite, preferredTimescale: 600)
+        updateNowPlaying()
     }
 
     /** YouTube's loudness measure: loud masters come down, as on Android. */
@@ -491,18 +539,7 @@ final class Player: ObservableObject {
                     guard let self else { return }
                     if item.status == .failed { self.streamFailed(item, item.error) }
                     if item.status == .readyToPlay, self.activeItem === item {
-                        // The stream's own idea of the length can be indefinite,
-                        // doubled, or padded; the song's metadata is the truth.
-                        let expected = self.current.map { Double($0.durationMs) / 1000 }
-                        let reported = item.duration.isNumeric ? item.duration.seconds : nil
-                        let finite = PlaybackTimeline.resolveDuration(reported: reported, expected: expected)
-                        if finite > 0 {
-                            self.duration = finite
-                            // Stop at the real end of the song, not in the
-                            // trailing silence an inflated container adds.
-                            item.forwardPlaybackEndTime = CMTime(seconds: finite, preferredTimescale: 600)
-                            self.updateNowPlaying()
-                        }
+                        self.applyDuration(to: item)
                     }
                 }
             },

@@ -1,5 +1,16 @@
 import Foundation
 
+/** Choices about where the audio comes from, kept in the app's defaults. */
+public enum AudioSourcePreferences {
+    /** The switch in Settings; JioSaavn is tried first unless this is off. */
+    public static let preferJioSaavnKey = "audio.preferJioSaavn"
+
+    /** JioSaavn's 320 kbps AAC first, YouTube when it has no exact recording. On unless turned off. */
+    public static var preferJioSaavn: Bool {
+        UserDefaults.standard.object(forKey: preferJioSaavnKey) as? Bool ?? true
+    }
+}
+
 /** One listen: a song that played long enough to count, or one skipped (see [LibraryStore.skips]). */
 public struct PlayRecord: Codable, Hashable, Sendable {
     public var song: Song
