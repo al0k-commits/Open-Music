@@ -273,7 +273,7 @@ public actor Innertube {
             isHLS: false, mimeType: Optional(best).s("mimeType"),
             bitrate: best["bitrate"]?.doubleValue.map { Int($0) },
             loudnessDb: response.o("playerConfig").o("audioConfig")?["loudnessDb"]?.doubleValue,
-            durationMs: durationMs(response, format: best),
+            durationMs: Self.durationMs(response, format: best),
             contentLength: length,
             source: Self.webRemixSource
         )
